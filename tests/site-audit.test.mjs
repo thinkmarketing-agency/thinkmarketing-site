@@ -77,3 +77,45 @@ test('samples linked pages and records cross-page SEO, dead booking links, and b
   assert.deepEqual(contact.business.serviceAreas, ['Central Oregon']);
   assert.equal(result.sitemap.urlCount, 1);
 });
+
+test('toolbox inventories a large sitemap separately and samples a mix of page types', async () => {
+  const origin = 'https://example.invalid';
+  const articles = Array.from({length: 400}, (_, index) => '/blog/post-' + index);
+  const urls = [...articles, '/', '/services/plumbing/', '/locations/bend', '/contact', '/about'];
+  const calls = [];
+  const result = await auditSite(origin, AbortSignal.timeout(2500), async (address, _signal, _redirects, allowedOrigin) => {
+    const url = new URL(address);
+    calls.push(url.pathname);
+    if (url.pathname !== '/') assert.equal(allowedOrigin, origin);
+    const response = (type, text, status = 200) => ({url: url.href, status, headers: {'content-type': type}, text});
+    if (url.pathname === '/robots.txt') return response('text/plain', 'User-agent: *\nDisallow: /contact');
+    if (url.pathname === '/sitemap.xml') return response('application/xml',
+      '<urlset>' + urls.concat('/services/plumbing', '/file.pdf').map(path => `<url><loc>${origin}${path}</loc></url>`).join('') + '</urlset>');
+    if (url.pathname === '/book') return response('text/html', '', 404);
+    return response('text/html', `<title>${url.pathname}</title><body><h1>Plumbing in Bend</h1>
+      ${url.pathname === '/' ? '<a href="/book">Book a visit</a><a href="/extra">More</a>' : ''}</body>`);
+  }, {includeInventory: true, area: 'Bend'});
+  assert.equal(result.inventory.listedInSitemap, 405);
+  assert.equal(result.inventory.discovered, 407);
+  assert.equal(result.inventory.groups.find(group => group.name === 'Articles & resources').count, 400);
+  assert.equal(result.siteReview.pages.length, 7);
+  for (const path of ['/contact', '/services/plumbing/', '/locations/bend', '/about']) assert.ok(calls.includes(path));
+  assert.equal(calls.filter(path => path.startsWith('/blog/')).length, 1);
+  assert.equal(result.siteReview.pages[0].areaMatch, true);
+  assert.equal(result.siteReview.pages[0].actions.find(action => action.kind === 'booking').httpStatus, 404);
+  assert.equal(result.siteReview.pages.find(page => page.url.endsWith('/contact')).googlebot.status, 'blocked');
+  assert.equal(result.inventory.groups.find(group => group.name === 'Contact & booking').pages.find(page => page.path === '/book').status, 'unavailable');
+});
+
+test('toolbox inspects all known pages on a small site and qualifies discovery without a sitemap', async () => {
+  const origin = 'https://example.invalid';
+  const result = await auditSite(origin, AbortSignal.timeout(2000), async address => {
+    const url = new URL(address);
+    return {url: url.href, status: url.pathname.includes('.') ? 404 : 200, headers: {'content-type': 'text/html'},
+      text: '<title>Example</title><body><h1>Serving Bendigo</h1><a href="/pricing">Pricing</a><a href="/about">About</a><a href="/faq">FAQ</a></body>'};
+  }, {includeInventory: true, area: 'Bend'});
+  assert.equal(result.inventory.qualifyingCount, 'at-least');
+  assert.equal(result.inventory.discovered, 4);
+  assert.equal(result.siteReview.pages.length, 4);
+  assert.equal(result.siteReview.pages[0].areaMatch, false);
+});

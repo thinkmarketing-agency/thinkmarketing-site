@@ -13,8 +13,10 @@ export default async function handler(req, res) {
   }
 
   let target;
+  let area = '';
   try {
-    const {url} = await body(req, 2048);
+    const {url, area: inputArea} = await body(req, 2048);
+    if (typeof inputArea === 'string') area = inputArea.trim().slice(0, 100);
     if (typeof url !== 'string' || url.length > 512) throw Error();
     const input = url.trim();
     target = new URL(input.includes('://') ? input : 'https://' + input);
@@ -28,12 +30,12 @@ export default async function handler(req, res) {
   }
 
   try {
-    const report = await auditSite(target.href, AbortSignal.timeout(10000));
+    const report = await auditSite(target.href, AbortSignal.timeout(10000), undefined, {includeInventory: true, area});
     if (report.error) {
       return json(res, 422, {error: report.error, httpStatus: report.httpStatus});
     }
     return json(res, 200, {
-      page: report.page,
+      inventory: report.inventory,
       pages: report.siteReview.pages,
       unavailable: report.siteReview.unavailable,
       duplicateTitles: report.siteReview.duplicateTitles,

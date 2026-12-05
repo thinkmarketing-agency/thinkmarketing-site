@@ -1,3 +1,4 @@
+import {buildInventory, selectInventoryPages, inventoryReport} from './audit-inventory.mjs';
 import {readAuditPage, summarizeAuditPages} from './audit-evidence.mjs';
 import {attrs, readLinks, additionalPages} from './site-links.mjs';
 import {Resolver} from 'node:dns/promises';
@@ -191,7 +192,7 @@ export function inspectRobots(text, path) {
   })};
 }
 
-export async function inspectSitemap(origin, advertised, signal, fetchPage = fetchPublicPage) {
+export async function inspectSitemap(origin, advertised, signal, fetchPage = fetchPublicPage, collectUrls) {
   const candidates = new Set();
   const urls = new Set();
   const sources = [];
@@ -254,6 +255,7 @@ export async function inspectSitemap(origin, advertised, signal, fetchPage = fet
       }
     }
   }
+  if (collectUrls) collectUrls(urls);
   return {
     status: !sources.length ? 'unavailable' : incomplete || candidates.size ? 'partial' : 'read',
     urlCount: sources.length ? urls.size : null,
@@ -261,7 +263,7 @@ export async function inspectSitemap(origin, advertised, signal, fetchPage = fet
   };
 }
 
-export async function auditSite(target, parentSignal, fetchPage = fetchPublicPage) {
+export async function auditSite(target, parentSignal, fetchPage = fetchPublicPage, {includeInventory = false, area = ''} = {}) {
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(9500)]);
   let page;
   try {
@@ -278,18 +280,34 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
   const robotsUrl = new URL('/robots.txt', url);
   const origin = url.origin;
   const resolver = new Resolver({timeout: 1200, tries: 1});
-  const candidates = additionalPages({url: page.url, links: readLinks(page.text, page.url)}, 4);
-  const [robots, dns, sampled] = await Promise.allSettled([
-    fetchPage(robotsUrl, signal, 0, origin),
-    resolver.resolveTxt(url.hostname),
+  let sitemapUrls = new Set();
+  let sitemap;
+  const initialLinks = readLinks(page.text, page.url);
+  const robotsSignal = includeInventory ? AbortSignal.any([signal, AbortSignal.timeout(2100)]) : signal;
+  const robotsFetch = Promise.allSettled([fetchPage(robotsUrl, robotsSignal, 0, origin)]);
+  const dnsFetch = Promise.allSettled([resolver.resolveTxt(url.hostname)]);
+  let candidates = additionalPages({url: page.url, links: initialLinks}, 4);
+  if (includeInventory) {
+    const [robots] = await robotsFetch;
+    const robotsInfo = readRobots(robots, robotsUrl, url);
+    const discoverySignal = AbortSignal.any([signal, AbortSignal.timeout(2600)]);
+    sitemap = await inspectSitemap(origin, robotsInfo.sitemaps || [], discoverySignal, fetchPage, urls => { sitemapUrls = urls; });
+    const discovered = buildInventory(origin, page, sitemapUrls, [page]);
+    const primaryActions = readAuditPage(page, result.page).actions.filter(action => action.canCheck);
+    candidates = selectInventoryPages(discovered, origin, page, 7, primaryActions.map(action => action.destination));
+  }
+  const [sampled, [robots], [dns]] = await Promise.all([
     Promise.allSettled(candidates.map(candidate => fetchPage(candidate, signal, 0, origin))),
+    robotsFetch,
+    dnsFetch,
   ]);
   const pages = new Map([[page.url, page]]);
   const statuses = new Map([[page.url, page.status]]);
   const unavailable = [];
-  for (const [index, response] of (sampled.value || []).entries()) {
+  for (const [index, response] of sampled.entries()) {
     if (response.status !== 'fulfilled') {
       unavailable.push({url: candidates[index].href, status: null});
+      if (includeInventory) statuses.set(candidates[index].href, null);
       continue;
     }
     const candidate = response.value;
@@ -306,18 +324,33 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
     const address = new URL(candidate.url);
     return address.pathname === '/' && !address.search;
   });
-  result.robots = {url: robotsUrl.href, status: robots.status === 'fulfilled' ? robots.value.status : 'unavailable'};
-  if (robots.status === 'fulfilled' && robots.value.status === 200 &&
-      /^text\/plain\b/i.test(robots.value.headers['content-type'] || '') && robots.value.text.length <= 500 * 1024) {
-    Object.assign(result.robots, inspectRobots(robots.value.text, url.pathname + url.search));
-  }
+  result.robots = readRobots(robots, robotsUrl, url);
   const pageEvidence = [...pages.values()].map(candidate =>
     readAuditPage(candidate, candidate === page ? result.page : inspectHtml(candidate.text, candidate.headers)));
   [result.sitemap, result.siteReview] = await Promise.all([
-    inspectSitemap(origin, result.robots.sitemaps || [], signal, fetchPage),
+    sitemap ?? inspectSitemap(origin, result.robots.sitemaps || [], signal, fetchPage),
     summarizeAuditPages(pageEvidence, origin, signal, fetchPage, statuses),
   ]);
   result.siteReview.unavailable = unavailable;
+  if (includeInventory) {
+    const discovered = buildInventory(origin, page, sitemapUrls, [...pages.values()]);
+    result.inventory = inventoryReport(discovered, statuses, result.siteReview.pages, result.sitemap.status, origin);
+    const robotsSource = readableRobots(robots) ? robots.value.text : null;
+    for (const evidence of result.siteReview.pages) {
+      const source = [...pages.values()].find(candidate => candidate.url === evidence.url || new URL(candidate.url).pathname === new URL(evidence.url).pathname);
+      if (area && source) {
+        const body = source.text.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1];
+        const markup = body?.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '') || '';
+        const phrase = area.toLowerCase().replace(/\s+/g, ' ').trim();
+        const visible = markup.replace(/<[^>]*>/g, ' ').replace(/(?:&nbsp;|\s)+/gi, ' ').toLowerCase();
+        const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        evidence.areaMatch = Boolean(phrase && new RegExp('(?:^|[^\\p{L}\\p{N}])' + escaped + '(?=$|[^\\p{L}\\p{N}])', 'u').test(visible));
+      }
+      const address = new URL(evidence.url);
+      evidence.googlebot = robotsSource === null ? null : inspectRobots(robotsSource, address.pathname)
+        .crawlers.find(({agent}) => agent === 'Googlebot');
+    }
+  }
   result.searchConsole = {
     verifiedAccountStatus: 'unverified',
     pageMeta: result.page.verificationMeta,
@@ -326,6 +359,19 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
   };
   result.grades = gradeAudit(result);
   return result;
+}
+
+function readableRobots(robots) {
+  return robots.status === 'fulfilled' && robots.value.status === 200 &&
+    /^text\/plain\b/i.test(robots.value.headers['content-type'] || '') && robots.value.text.length <= 500 * 1024;
+}
+
+function readRobots(robots, robotsUrl, url) {
+  return {
+    url: robotsUrl.href,
+    status: robots.status === 'fulfilled' ? robots.value.status : 'unavailable',
+    ...(readableRobots(robots) ? inspectRobots(robots.value.text, url.pathname + url.search) : {}),
+  };
 }
 
 function gradeAudit({page, robots}) {
