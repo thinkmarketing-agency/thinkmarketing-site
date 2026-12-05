@@ -40,7 +40,7 @@ def custom_pages(intro,cta):
         '<p>You can build a strategy around $100 a month, $100,000 a month, or anything in between. What changes is what you can reasonably expect that budget to accomplish. I start with a website that works for you behind the scenes and gives search engines a clear path to find your pages. Then I look at what your customers are searching for, how and where you can serve them, and what you want them to do next.</p>'
         '<p>The tools we have today make it easier to show where the money went and what happened as a result. You should know what went to ads, what work I did, and what we can measure in calls, bookings, or inquiries. When the numbers point to a change, we talk through it and adjust.</p>')
     about+=section('AI',
-        '<p>AI makes it easier to build a website yourself. In experienced hands, it can also help you get more out of the site you build. I use it in my work at Think Marketing, and <a href="/ask-jasper/">Jasper</a>, my AI assistant, is one example. You can give him a website to review, ask what a similar site might cost, or have him send me a summary when you’re ready to talk.</p>'
+        '<p>AI makes it easier to build a website yourself. In experienced hands, it can also help you get more out of the site you build. I use it in my work at Think Marketing, and the <a href="/toolbox/">Marketing Toolbox</a> gives you a practical place to start. You can check your website or map out a new one and share the results with me when you’re ready.</p>'
         '<p>I build websites so customers, search engines, and AI tools can understand what a business does. That starts with clear service pages, useful answers, and a site that’s easy to navigate and crawl. The industry is still learning how to respond to and work with AI (don’t let anyone tell you differently). I look at visits from AI tools, crawler activity, and whether AI answers cite the business. Those signals help me decide what to check or improve next.</p>')
     about+=section('A little about me',
         '<p>I’ve lived in Bend, Oregon, since 2013. When I’m away from my desk, I’m usually out exploring Oregon’s lakes, mountains, and rivers with my wife, Reilly, and our dog, Trafford (both pictured). If you drive past me running around Bend, I’m probably doing my part to keep the sidewalks from floating away.</p>'
@@ -56,7 +56,13 @@ def custom_pages(intro,cta):
     ai+=section('Useful information. Measured observations.','<p>We work from existing and client-supplied material. No special formula can guarantee a ranking or AI recommendation; sampled answers can change over time.</p><p><a href="/marketing/">Our approach to marketing</a> · <a href="/local-seo/">Explore local SEO</a></p>')+cta()
     portfolio=intro('Portfolio','Portfolio','Coming soon.')
     portfolio+='<section class="section wrap prose coming-soon"><h2>Our work, in one place.</h2><p>We’re putting together a selection of Think Marketing projects. In the meantime, tell us what you have in mind.</p><a class="button" href="/contact/">Contact Think Marketing</a></section>'
-    jasper=(ROOT/'content/jasper.html').read_text()
+    toolbox=(ROOT/'content/toolbox.html').read_text()
+    public_prices = [
+        {key: item[key] for key in ('id', 'name', 'setup', 'monthly', 'scope')}
+        for item in (essential, booking, next(i for i in CATALOG['items'] if i['id']=='form'))
+    ]
+    price_json = json.dumps(public_prices).replace('<', chr(92) + 'u003c')
+    toolbox = toolbox.replace('  <script type="module"', f'  <script type="application/json" id="tb-prices">{price_json}</script>\n  <script type="module"')
     from pricing_reference import render_reference
     reference=render_reference(intro)
-    return {'portfolio':('Portfolio',portfolio),'ask-jasper':('Ask Jasper',jasper),'websites':('Website pricing',websites),'about':('About Think Marketing',about),'faq':('Frequently asked questions',faq),'marketing':('Marketing services',marketing),'local-seo':('Local SEO',local),'ai-search-visibility':('AI & search visibility',ai),'estimate-reference':('Assistant reference',reference)}
+    return {'portfolio':('Portfolio',portfolio),'toolbox':('Marketing Toolbox',toolbox),'websites':('Website pricing',websites),'about':('About Think Marketing',about),'faq':('Frequently asked questions',faq),'marketing':('Marketing services',marketing),'local-seo':('Local SEO',local),'ai-search-visibility':('AI & search visibility',ai),'estimate-reference':('Assistant reference',reference)}

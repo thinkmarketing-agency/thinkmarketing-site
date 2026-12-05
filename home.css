@@ -647,46 +647,46 @@ img{max-width:100%}.breadcrumb{padding-top:16px;font-size:12px;color:#555}.bread
     font-weight: 700;
 }
 
-.home-jasper {
+.home-toolbox {
     background: var(--primary-red);
     color: var(--white);
 }
 
-.home-jasper .container {
+.home-toolbox .container {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px 32px;
 }
 
-.home-jasper h2 {
+.home-toolbox h2 {
     color: inherit;
     font-size: clamp(22px, 3vw, 27px);
     margin-bottom: 8px;
 }
 
-.home-jasper p {
+.home-toolbox p {
     color: var(--white);
     max-width: 62ch;
     margin: 0;
 }
 
-.home-jasper .btn {
+.home-toolbox .btn {
     flex: none;
     background-color: #000;
     color: var(--white);
 }
 
-.home-jasper .btn:hover {
+.home-toolbox .btn:hover {
     background-color: #222;
 }
 
-.home-jasper .btn:focus-visible {
+.home-toolbox .btn:focus-visible {
     outline-color: var(--white);
 }
 
 @media (max-width: 767px) {
-    .home-jasper .container {
+    .home-toolbox .container {
         flex-direction: column;
         align-items: center;
         text-align: center;

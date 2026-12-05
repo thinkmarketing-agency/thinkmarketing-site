@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import chat from '../api/jasper.mjs';
-import lead from '../api/jasper-lead.mjs';
+import chat from '../server/legacy-jasper-api.mjs';
+import lead from '../server/legacy-jasper-lead-api.mjs';
 import {validateMessages,knowledge} from '../server/jasper.mjs';
 function request(body,ip='test'){return {method:'POST',headers:{host:'example.com',origin:'https://example.com','x-vercel-forwarded-for':ip},body};}
 function response(){const r=new EventEmitter();r.output='';r.headers={};r.setHeader=(k,v)=>r.headers[k]=v;r.write=s=>{r.headersSent=true;r.output+=s;};r.flushHeaders=()=>r.headersSent=true;r.end=s=>{r.output+=s||'';};return r;}

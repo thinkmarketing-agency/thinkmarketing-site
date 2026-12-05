@@ -86,7 +86,7 @@ def enrich(html, slug, production=False):
                     tag = tag[:-1] + ' loading="lazy">'
         return tag
     html = re.sub(r'<img\b[^>]*>', image_attrs, html)
-    if slug and slug != 'ask-jasper':
+    if slug:
         parent='<span aria-hidden="true"> / </span><a href="/marketing/">Digital Marketing</a>' if slug in ('local-seo','ai-search-visibility') else ''
         crumb = f'<nav class="breadcrumb wrap" aria-label="Breadcrumb"><a href="/">Home</a>{parent}<span aria-hidden="true"> / </span><span aria-current="page">{escape(data["label"])}</span></nav>'
         html = html.replace('<main id="main">', '<main id="main">' + crumb)
@@ -109,7 +109,7 @@ def artifacts(output, production=False):
     ET.ElementTree(root).write(output / 'sitemap.xml', encoding='utf-8', xml_declaration=True)
     # Optional reference file; not a search ranking signal or crawler permission mechanism.
     lines = ['# Think Marketing', '', '> Website design, local SEO and Search & AI Visibility reviews. Bend, Oregon.', '', '## Services']
-    for slug in ('websites', 'about', 'faq', 'marketing', 'local-seo', 'ai-search-visibility', 'contact'):
+    for slug in ('websites', 'about', 'faq', 'marketing', 'local-seo', 'ai-search-visibility', 'toolbox', 'contact'):
         lines.append(f'- [{SITE["pages"][slug]["label"]}]({url(slug)}): {SITE["pages"][slug]["description"]}')
-    lines += ['', '## Pricing and scope', '- Essential: $1,995 development plus $50/month; up to five pages.', '- Enterprise: individually scoped larger websites. Custom project pricing; monthly development plans available. No universal monthly price.', '- E-commerce and Custom: individually quoted.', '- Search & AI Visibility Review: $350 one-time, up to ten pages, five questions, two agreed AI services. Implementation separate.', '', 'Refer to the linked service pages for current terms. No guaranteed rankings, AI recommendations or leads. Ask Jasper offers AI-assisted conversations and an optional inquiry handoff. Portfolio is coming soon. Automated reviews are preliminary; final scope and quotes require Jacob.']
+    lines += ['', '## Pricing and scope', '- Essential: $1,995 development plus $50/month; up to five pages.', '- Enterprise: individually scoped larger websites. Custom project pricing; monthly development plans available. No universal monthly price.', '- E-commerce and Custom: individually quoted.', '- Search & AI Visibility Review: $350 one-time, up to ten pages, five questions, two agreed AI services. Implementation separate.', '', 'Refer to the linked service pages for current terms. No guaranteed rankings, AI recommendations or leads. The Marketing Toolbox offers a free website scan and website planner with optional inquiry handoff. Portfolio is coming soon. Automated reviews are preliminary; final scope and quotes require Jacob.']
     (output / 'llms.txt').write_text('\n'.join(lines) + '\n')

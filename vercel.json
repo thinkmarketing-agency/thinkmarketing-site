@@ -37,7 +37,7 @@
       ]
     }
   ],
-  "redirects": [],
+  "redirects": [{"source": "/ask-jasper/", "destination": "/toolbox/", "permanent": true}],
   "functions": {
     "api/*.mjs": {
       "includeFiles": "content/{site,packages,faq,catalog}.json"

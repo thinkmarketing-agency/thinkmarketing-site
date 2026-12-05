@@ -1,0 +1,32 @@
+<link rel="stylesheet" href="/assets/toolbox.css">
+<section class="toolbox wrap" aria-labelledby="toolbox-title">
+  <div class="tb-hero">
+    <p class="eyebrow">Think Marketing</p>
+    <h1 id="toolbox-title">Marketing Toolbox<span>.</span></h1>
+    <p>See what your current website tells customers, or map out what your next website needs. Both tools are free and show your results right away.</p>
+  </div>
+  <div class="tb-choices" id="tb-choices">
+    <article class="tb-card tb-audit-card">
+      <div class="tb-illustration tb-scan" aria-hidden="true"><div><i></i><i></i><i></i></div><b></b></div>
+      <p class="tb-time">Website &amp; Local Visibility Audit · About 1 min</p>
+      <h2>Check my website</h2>
+      <p>See what customers can learn from your pages, where they can take action, and which discovery signals are worth fixing first.</p>
+      <button class="tb-button" type="button" data-start="audit" disabled>Check my website <span aria-hidden="true">↗</span></button>
+    </article>
+    <article class="tb-card tb-plan-card">
+      <div class="tb-illustration tb-tree" aria-hidden="true"><i></i><div><b></b><b></b><b></b></div></div>
+      <p class="tb-time">Website Scope &amp; Quote Builder · About 3 min</p>
+      <h2>Plan a website</h2>
+      <p>Build a sitemap, choose what the site should do, and see the build and monthly costs for the published scope.</p>
+      <button class="tb-button" type="button" data-start="plan" disabled>Plan a website <span aria-hidden="true">↗</span></button>
+    </article>
+  </div>
+  <noscript><p>Enable JavaScript to use the tools. You can also <a href="/websites/">view website pricing</a> or <a href="/contact/">contact Think Marketing</a>.</p></noscript>
+  <div id="tb-work" hidden>
+    <button type="button" class="tb-link" id="tb-home">← All tools</button>
+    <div class="tb-progress"><span id="tb-step"></span><progress id="tb-progress" aria-labelledby="tb-step"></progress></div>
+    <div id="tb-screen"></div>
+    <p id="tb-status" class="tb-status" role="status"></p>
+  </div>
+  <script type="module" src="/assets/toolbox.mjs"></script>
+</section>

@@ -1,6 +1,6 @@
 import {readAuditPage, summarizeAuditPages} from './audit-evidence.mjs';
 import {attrs, readLinks, additionalPages} from './site-links.mjs';
-import {lookup, Resolver} from 'node:dns/promises';
+import {Resolver} from 'node:dns/promises';
 import {request as httpRequest} from 'node:http';
 import {request as httpsRequest} from 'node:https';
 import {BlockList, isIP} from 'node:net';
@@ -32,17 +32,26 @@ export async function fetchPublicPage(address, signal, redirects = 0, requiredOr
   }
 
   // Resolve once per hop and pin the connection to the checked address.
-  const addresses = await lookup(url.hostname, {family: 4, all: true});
+  const dnsResolver = new Resolver({timeout: 1500, tries: 1});
+  const cancelLookup = () => dnsResolver.cancel();
   signal.throwIfAborted();
-  if (!addresses.length || addresses.some(({address: ip}) => blocked.check(ip))) {
+  signal.addEventListener('abort', cancelLookup, {once: true});
+  let addresses;
+  try {
+    addresses = await dnsResolver.resolve4(url.hostname);
+  } finally {
+    signal.removeEventListener('abort', cancelLookup);
+  }
+  signal.throwIfAborted();
+  if (!addresses.length || addresses.some(ip => blocked.check(ip))) {
     throw Error('The hostname has no eligible public address.');
   }
   const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
   const result = await new Promise((resolve, reject) => {
     const req = request(url, {
       agent: false, family: 4, autoSelectFamily: false, signal,
-      lookup: (_hostname, _options, callback) => callback(null, addresses[0].address, 4),
-      headers: {'User-Agent': 'ThinkMarketing-Jasper-Audit/1.0', 'Accept-Encoding': 'identity'},
+      lookup: (_hostname, _options, callback) => callback(null, addresses[0], 4),
+      headers: {'User-Agent': 'ThinkMarketing-Toolbox-Audit/1.0', 'Accept-Encoding': 'identity'},
     }, async response => {
       const {statusCode: status, headers} = response;
       if (status !== 200) {
@@ -73,7 +82,13 @@ export async function fetchPublicPage(address, signal, redirects = 0, requiredOr
   return result;
 }
 
-const clean = value => (value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+const entities = new Map(Object.entries({amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“'}));
+const clean = value => (value || '').replace(/<[^>]*>/g, ' ')
+  .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, code) => {
+    if (!code.startsWith('#')) return entities.get(code) ?? entity;
+    const number = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+    return number > 0 && number <= 0x10ffff ? String.fromCodePoint(number) : entity;
+  }).replace(/\s+/g, ' ').trim().slice(0, 240);
 export function inspectHtml(source, headers = {}) {
   const html = source.replace(/<!--[\s\S]*?-->/g, '');
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
@@ -271,14 +286,20 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
   ]);
   const pages = new Map([[page.url, page]]);
   const statuses = new Map([[page.url, page.status]]);
+  const unavailable = [];
   for (const [index, response] of (sampled.value || []).entries()) {
-    if (response.status !== 'fulfilled') continue;
+    if (response.status !== 'fulfilled') {
+      unavailable.push({url: candidates[index].href, status: null});
+      continue;
+    }
     const candidate = response.value;
     if (new URL(candidate.url).origin !== origin) continue;
     statuses.set(candidates[index].href, candidate.status);
     statuses.set(candidate.url, candidate.status);
     if (candidate.status === 200 && /^(text\/html|application\/xhtml\+xml)\b/i.test(candidate.headers['content-type'] || '')) {
       pages.set(candidate.url, candidate);
+    } else {
+      unavailable.push({url: candidates[index].href, status: candidate.status});
     }
   }
   const homepage = [...pages.values()].find(candidate => {
@@ -296,6 +317,7 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
     inspectSitemap(origin, result.robots.sitemaps || [], signal, fetchPage),
     summarizeAuditPages(pageEvidence, origin, signal, fetchPage, statuses),
   ]);
+  result.siteReview.unavailable = unavailable;
   result.searchConsole = {
     verifiedAccountStatus: 'unverified',
     pageMeta: result.page.verificationMeta,

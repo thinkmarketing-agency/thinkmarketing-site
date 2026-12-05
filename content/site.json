@@ -74,11 +74,10 @@
       "label": "Portfolio",
       "index": false
     },
-    "ask-jasper": {
-      "title": "Ask Jasper | Think Marketing",
-      "description": "Talk with Think Marketing\u2019s AI consultant about websites, marketing costs, and practical next steps. Connect with Jacob when you\u2019re ready.",
-      "label": "Ask Jasper",
-      "index": false
+    "toolbox": {
+      "title": "Marketing Toolbox | Think Marketing",
+      "description": "Run a free website and local visibility scan or build a website plan with a sitemap and itemized starting prices from Think Marketing.",
+      "label": "Marketing Toolbox"
     }
   }
 }
