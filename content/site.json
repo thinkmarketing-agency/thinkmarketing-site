@@ -78,6 +78,11 @@
       "title": "Marketing Toolbox | Think Marketing",
       "description": "Run a free website and local visibility scan or build a website plan with a sitemap and itemized starting prices from Think Marketing.",
       "label": "Marketing Toolbox"
+    },
+    "toolbox/audit": {
+      "title": "Website & Local Visibility Audit | Think Marketing",
+      "description": "Scan your public website for 40 checks across service clarity, customer contact paths, crawl access, and local visibility.",
+      "label": "Website audit"
     }
   }
 }

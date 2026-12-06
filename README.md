@@ -26,6 +26,8 @@ The unlisted `/estimate-reference/` route and its JSON carry noindex and are exc
 
 The planner reads a public subset of content/catalog.json generated from the same catalog as the Websites page. The static preview supports planning, print and download. Vercel runs api/toolbox-audit.mjs and api/toolbox-inquiry.mjs. The scanner uses the existing bounded public HTML audit and requires no API key.
 
+The 40-check audit evaluates the bounded public scan and exposes the evidence behind each status. Set SCREENSHOTONE_ACCESS_KEY to enable the homepage screenshot and OPENAI_API_KEY to enable the narrative summary. TOOLBOX_SUMMARY_MODEL can select the summary model. If the model is unavailable, the report shows a labeled scanner summary.
+
 Inquiry delivery requires RESEND_API_KEY and a verified TOOLBOX_FROM_EMAIL. TOOLBOX_TO_EMAIL defaults to the public Think Marketing address. The existing JASPER_FROM_EMAIL and JASPER_TO_EMAIL deployments can supply the sender and recipient until Toolbox values are set. To use the Toolbox name in the sender, set TOOLBOX_FROM_EMAIL with that display name. The previous OpenAI handlers are preserved in server/ for reference and tests.
 
 Audit and form submission limits are local to each running Vercel instance. The site has no active analytics provider. The Toolbox emits interaction events without report or contact data, and forwards them when a supported provider is configured.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {auditTarget, auditSite, fetchPublicPage, inspectRobots} from '../server/site-audit.mjs';
+import {auditTarget, auditSite, fetchPublicPage, inspectRobots, inspectPageContent} from '../server/site-audit.mjs';
 
 test('accepts an explicit URL or a bare website address', () => {
   assert.equal(auditTarget('Audit https://example.org/services?q=1 please'), 'https://example.org/services?q=1');
@@ -98,9 +98,9 @@ test('toolbox inventories a large sitemap separately and samples a mix of page t
   assert.equal(result.inventory.listedInSitemap, 405);
   assert.equal(result.inventory.discovered, 407);
   assert.equal(result.inventory.groups.find(group => group.name === 'Articles & resources').count, 400);
-  assert.equal(result.siteReview.pages.length, 7);
+  assert.equal(result.siteReview.pages.length, 8);
   for (const path of ['/contact', '/services/plumbing/', '/locations/bend', '/about']) assert.ok(calls.includes(path));
-  assert.equal(calls.filter(path => path.startsWith('/blog/')).length, 1);
+  assert.equal(calls.filter(path => path.startsWith('/blog/')).length, 2);
   assert.equal(result.siteReview.pages[0].areaMatch, true);
   assert.equal(result.siteReview.pages[0].actions.find(action => action.kind === 'booking').httpStatus, 404);
   assert.equal(result.siteReview.pages.find(page => page.url.endsWith('/contact')).googlebot.status, 'blocked');
@@ -118,4 +118,44 @@ test('toolbox inspects all known pages on a small site and qualifies discovery w
   assert.equal(result.inventory.discovered, 4);
   assert.equal(result.siteReview.pages.length, 4);
   assert.equal(result.siteReview.pages[0].areaMatch, false);
+});
+
+test('page evidence captures the real heading, navigation and next text without scripts', () => {
+  const content = inspectPageContent(
+    '<header><nav><a href="/services">Services</a></nav><p>Header promo</p></header>' +
+    '<main><script><h1>Injected text</h1></script><h1>Plumbing &amp; heating</h1><p>Serving Bend homes.</p><h2>Repairs</h2></main>',
+    'https://example.invalid/');
+  assert.deepEqual(content, {
+    headline: 'Plumbing & heating', intro: 'Serving Bend homes.', introType: 'p',
+    navigation: ['Services'], mainParagraphs: 1, subheadings: ['Repairs'],
+  });
+});
+
+test('reads a styled sitemap index and backfills a duplicate final page within the scan budget', async () => {
+  const origin = 'https://example.invalid';
+  const childFiles = ['page', 'post', 'category', 'post_tag', 'resource', 'archive'];
+  const prolog = '<?xml version="1.0"?><?xml-stylesheet type="text/css" href="style.css"?>';
+  const mainPaths = ['/contact', '/contact-us', '/services', '/locations/bend', '/about', '/faq', '/other', '/extra'];
+  const result = await auditSite(origin + '/', AbortSignal.timeout(2500), async address => {
+    const {pathname} = new URL(address);
+    const response = (text, type = 'text/html') => ({url: origin + pathname, status: 200, headers: {'content-type': type}, text});
+    if (pathname === '/robots.txt') return response('Sitemap: ' + origin + '/sitemap_index.xml', 'text/plain');
+    if (pathname === '/sitemap_index.xml') return response(prolog + '<sitemapindex>' +
+      childFiles.map(type => `<sitemap><loc>${origin}/${type}-sitemap.xml</loc></sitemap>`).join('') + '</sitemapindex>', 'text/xml');
+    const child = childFiles.find(type => pathname === `/${type}-sitemap.xml`);
+    if (child) {
+      const listed = child === 'page' ? mainPaths : [`/${child}/one`];
+      return response(prolog + '<urlset>' + listed.map(path => `<url><loc>${origin}${path}</loc></url>`).join('') + '</urlset>', 'text/xml');
+    }
+    if (pathname === '/contact-us') return {...response('<h1>Contact</h1>'), url: origin + '/contact'};
+    return response('<main><h1>Example</h1>' + (pathname === '/' ? mainPaths.map(path => `<a href="${path}">${path === '/contact' || path === '/contact-us' ? 'Contact' : path}</a>`).join('') : '') + '</main>');
+  }, {includeInventory: true});
+  assert.equal(result.sitemap.status, 'read');
+  assert.equal(result.sitemap.sources.length, 7);
+  assert.equal(result.sitemap.urlCount, 13);
+  assert.deepEqual(result.sitemap.breakdown, {pages: 8, posts: 1, other: 4});
+  assert.equal(result.overview.inspected, 8);
+  assert.equal(result.overview.attempted, 9);
+  assert.equal(result.overview.duplicateDestinations, 1);
+  assert.equal(result.overview.unavailable, 0);
 });

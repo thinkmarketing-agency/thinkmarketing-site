@@ -65,4 +65,4 @@ def custom_pages(intro,cta):
     toolbox = toolbox.replace('  <script type="module"', f'  <script type="application/json" id="tb-prices">{price_json}</script>\n  <script type="module"')
     from pricing_reference import render_reference
     reference=render_reference(intro)
-    return {'portfolio':('Portfolio',portfolio),'toolbox':('Marketing Toolbox',toolbox),'websites':('Website pricing',websites),'about':('About Think Marketing',about),'faq':('Frequently asked questions',faq),'marketing':('Marketing services',marketing),'local-seo':('Local SEO',local),'ai-search-visibility':('AI & search visibility',ai),'estimate-reference':('Assistant reference',reference)}
+    return {'portfolio':('Portfolio',portfolio),'toolbox':('Marketing Toolbox',toolbox),'toolbox/audit':('Website audit',(ROOT/'content/toolbox-audit.html').read_text()),'websites':('Website pricing',websites),'about':('About Think Marketing',about),'faq':('Frequently asked questions',faq),'marketing':('Marketing services',marketing),'local-seo':('Local SEO',local),'ai-search-visibility':('AI & search visibility',ai),'estimate-reference':('Assistant reference',reference)}

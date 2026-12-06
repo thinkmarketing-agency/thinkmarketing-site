@@ -3,7 +3,7 @@ import {readLinks} from './site-links.mjs';
 const groups = ['Home', 'Contact & booking', 'Services & products', 'Locations', 'About', 'Articles & resources', 'Other'];
 const patterns = [
   /(?:^|[\/_-])(?:contact|book|booking|appointments?|reservations?|quote|order|inquiry)(?:[\/_-]|$)/i,
-  /(?:^|[\/_-])(?:services?|products?|solutions?|shop|store|collections?|menu|pricing|websites|marketing|seo)(?:[\/_-]|$)/i,
+  /(?:^|[\/_-])(?:services?|plumbing|hvac|products?|solutions?|shop|store|collections?|menu|pricing|websites|marketing|seo)(?:[\/_-]|$)/i,
   /(?:^|[\/_-])(?:locations?|service-areas?|coverage|areas-served)(?:[\/_-]|$)/i,
   /(?:^|[\/_-])(?:about|team|company|staff)(?:[\/_-]|$)/i,
   /(?:^|[\/_-])(?:blog|posts?|articles?|resources?|news|guides?|faq)(?:[\/_-]|$)/i,
@@ -51,7 +51,8 @@ export function buildInventory(origin, entry, sitemapUrls, pages) {
 
 export function selectInventoryPages(inventory, origin, entry, limit, preferred = []) {
   const candidates = [...inventory.entries()].filter(([key, item]) =>
-    key !== pageKey(entry.url, origin) && !actionPaths.test(item.path));
+    key !== pageKey(entry.url, origin) && !actionPaths.test(item.path))
+    .sort(([, a], [, b]) => Number(b.sources.includes('link')) - Number(a.sources.includes('link')));
   const preferredKeys = new Set(preferred.map(url => pageKey(url, origin)));
   const queue = candidates.filter(([key]) => preferredKeys.has(key)).slice(0, 2);
   for (const group of groups) {

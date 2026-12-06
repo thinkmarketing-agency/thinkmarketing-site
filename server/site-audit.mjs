@@ -78,18 +78,86 @@ export async function fetchPublicPage(address, signal, redirects = 0, requiredOr
   });
   if ([301, 302, 303, 307, 308].includes(result.status) && result.headers.location) {
     if (redirects >= 4) throw Error('The URL exceeded the redirect limit.');
-    return fetchPublicPage(new URL(result.headers.location, url), signal, redirects + 1, requiredOrigin);
+    const next = await fetchPublicPage(new URL(result.headers.location, url), signal, redirects + 1, requiredOrigin);
+    return {...next, redirects: [{from: url.href, to: new URL(result.headers.location, url).href, status: result.status}, ...(next.redirects || [])]};
   }
   return result;
 }
 
 const entities = new Map(Object.entries({amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“'}));
-const clean = value => (value || '').replace(/<[^>]*>/g, ' ')
+const clean = (value, limit = 240) => (value || '').replace(/<[^>]*>/g, ' ')
   .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, code) => {
     if (!code.startsWith('#')) return entities.get(code) ?? entity;
     const number = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
     return number > 0 && number <= 0x10ffff ? String.fromCodePoint(number) : entity;
-  }).replace(/\s+/g, ' ').trim().slice(0, 240);
+  }).replace(/\s+/g, ' ').trim().slice(0, limit);
+// Capture text and link labels only. The report never embeds a third-party page.
+export function inspectPageContent(source, address) {
+  const markup = source.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  const mainElement = markup.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1];
+  const main = mainElement ?? markup.replace(/<(head|header|nav|footer)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  const sections = [...main.matchAll(/<(h[12]|p)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)]
+    .map(([, tag, value]) => ({tag: tag.toLowerCase(), text: clean(value)})).filter(item => item.text);
+  const headingIndex = sections.findIndex(item => item.tag === 'h1');
+  const introduction = sections.slice(Math.max(0, headingIndex + 1)).find(item => item.tag !== 'h1');
+  const navigation = [...markup.matchAll(/<nav\b[^>]*>([\s\S]*?)<\/nav\s*>/gi)]
+    .flatMap(([, nav]) => readLinks(nav, address).filter(link => link.url).map(link => clean(link.text)));
+  return {
+    headline: headingIndex >= 0 ? sections[headingIndex].text : '',
+    intro: introduction?.text || '',
+    introType: introduction?.tag || '',
+    navigation: [...new Set(navigation.filter(Boolean))].slice(0, 4),
+    mainParagraphs: mainElement === undefined ? null : sections.filter(item => item.tag === 'p').length,
+    subheadings: sections.filter(item => item.tag === 'h2').map(item => item.text).slice(0, 4),
+  };
+}
+
+// Retain bounded excerpts with element and region information for evidence and scoring.
+function collectRubricEvidence(source, url, metadata) {
+  const markup = source.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  const main = markup.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1];
+  const readable = main ?? markup.replace(/<(head|nav|footer|header)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  function excerpts(html, limit, length = 240) {
+    return [...html.matchAll(/<(h[1-6]|p|li|address)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)]
+      .map(([, element, raw]) => ({element: element.toLowerCase(), text: clean(raw, length)}))
+      .filter(({text}) => text).slice(0, limit);
+  }
+  function linkRecords(html, limit) {
+    return readLinks(html, url).filter(link => link.url && !link.url.search && !link.url.hash)
+      .slice(0, limit).map(link => ({label: clean(link.text), destination: link.url.href}));
+  }
+  const formMarkup = [...markup.matchAll(/<form\b[^>]*>([\s\S]*?)<\/form\s*>/gi)].slice(0, 2);
+  const forms = formMarkup.map(([, html]) => {
+    const labels = [...html.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label\s*>/gi)].map(([, text]) => clean(text)).filter(Boolean);
+    const required = [...html.matchAll(/<(?:input|textarea|select)\b([^>]*)>/gi)]
+      .filter(([, value]) => /(?:^|\s)required(?:\s|=|$)/i.test(value)).length;
+    return {labels: labels.slice(0, 16), required, submitControl: /<button\b|<input\b[^>]*type=["']?submit\b/i.test(html)};
+  });
+  const nav = [...markup.matchAll(/<nav\b[^>]*>([\s\S]*?)<\/nav\s*>/gi)].map(([, html]) => html).join(' ');
+  const footer = markup.match(/<footer\b[^>]*>([\s\S]*?)<\/footer\s*>/i)?.[1] || '';
+  const statements = excerpts(readable, 1000, 540).filter(item => !item.text.endsWith('?'));
+  const context = {
+    coverage: statements.filter(({text}) => /\b(?:we (?:serve|cover)|serving|service area|service coverage|throughout)\b/i.test(text)).slice(0, 10),
+    availability: statements.filter(({text}) => /\b(?:24[ /-]7|after.hours|opening hours|business hours|by appointment|around the clock|any time of day)\b/i.test(text)).slice(0, 10),
+    followup: statements.filter(({text}) => /\b(?:follow up|confirm your appointment|get back to you|respond within|we(?:’|')ll (?:reply|respond|contact|get back))\b/i.test(text)).slice(0, 8),
+    visit: statements.filter(({text}) => /\b(?:visit (?:us|our)|located at|we come to you|walk.ins welcome|by appointment)\b/i.test(text)).slice(0, 8),
+  };
+  const offices = excerpts(footer, 100, 360).flatMap(({text}) => {
+    const number = text.match(/(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b/);
+    const city = text.match(/,\s*([A-Za-z][A-Za-z .'-]{1,35}),\s*([A-Z]{2})\s*\d{5}\b/);
+    return number && city ? [{role: `${city[1].trim()}, ${city[2]} office`, number: number[0], text}] : [];
+  }).slice(0, 8);
+  const emailLinks = readLinks(markup, url).filter(link => /^mailto:/i.test(link.href)).slice(0, 10)
+    .map(link => ({label: clean(link.text), destination: link.href.split('?')[0].slice(0, 254)}));
+  return {
+    context, offices, emailLinks,
+    mainExcerpts: excerpts(readable, 28),
+    footerExcerpts: excerpts(footer, 12),
+    mainLinks: linkRecords(readable, 32), navigationLinks: linkRecords(nav, 24),
+    forms, metaDescription: metadata.description, jsonLd: metadata.jsonLd,
+  };
+}
+
 export function inspectHtml(source, headers = {}) {
   const html = source.replace(/<!--[\s\S]*?-->/g, '');
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
@@ -197,7 +265,10 @@ export async function inspectSitemap(origin, advertised, signal, fetchPage = fet
   const urls = new Set();
   const sources = [];
   let incomplete = false;
-  const fileLimit = 6;
+  const files = [];
+  const urlsByType = new Map();
+  const fileLimit = 12;
+  const concurrentFiles = 4;
 
   function sitemapUrl(value) {
     try {
@@ -216,7 +287,7 @@ export async function inspectSitemap(origin, advertised, signal, fetchPage = fet
   if (!candidates.size) candidates.add(new URL('/sitemap.xml', origin).href);
   const seen = new Set();
   while (candidates.size && seen.size < fileLimit && !signal.aborted) {
-    const batch = [...candidates].slice(0, fileLimit - seen.size);
+    const batch = [...candidates].slice(0, Math.min(concurrentFiles, fileLimit - seen.size));
     const results = await Promise.allSettled(batch.map(url => {
       candidates.delete(url);
       seen.add(url);
@@ -228,8 +299,8 @@ export async function inspectSitemap(origin, advertised, signal, fetchPage = fet
         incomplete = true;
         continue;
       }
-      const xml = result.value.text.replace(/<!--[\s\S]*?-->/g, '').trim();
-      const root = xml.match(/^(?:<\?xml[^?]*\?>\s*)?<(urlset|sitemapindex)\b[^>]*>([\s\S]*)<\/\1>$/i);
+      const xml = result.value.text.replace(/<!--[\s\S]*?-->/g, '').trim().replace(/^(?:<\?xml(?:-stylesheet)?\b[^?]*\?>\s*)+/i, '');
+      const root = xml.match(/^<(urlset|sitemapindex)\b[^>]*>([\s\S]*)<\/\1>$/i);
       if (!root) {
         incomplete = true;
         continue;
@@ -241,6 +312,10 @@ export async function inspectSitemap(origin, advertised, signal, fetchPage = fet
       const matches = [...root[2].matchAll(entries)];
       const entryTags = index ? /<sitemap\b/gi : /<url\b/gi;
       if (matches.length !== [...root[2].matchAll(entryTags)].length) incomplete = true;
+      const sourcePath = new URL(result.value.url).pathname;
+      const type = /(?:^|\/)page-sitemap\d*\.xml$/i.test(sourcePath) ? 'pages'
+        : /(?:^|\/)post-sitemap\d*\.xml$/i.test(sourcePath) ? 'posts' : 'other';
+      const listed = new Set();
       for (const [, value] of matches) {
         const url = sitemapUrl(value.trim());
         if (!url) {
@@ -251,21 +326,30 @@ export async function inspectSitemap(origin, advertised, signal, fetchPage = fet
           if (!seen.has(url)) candidates.add(url);
         } else {
           urls.add(url);
+          listed.add(url);
+          if (!urlsByType.has(url) || urlsByType.get(url) === 'other') urlsByType.set(url, type);
         }
       }
+      if (!index) files.push({url: result.value.url, type, urlCount: listed.size});
     }
   }
   if (collectUrls) collectUrls(urls);
   return {
     status: !sources.length ? 'unavailable' : incomplete || candidates.size ? 'partial' : 'read',
     urlCount: sources.length ? urls.size : null,
-    sources,
+    sources, files,
+    ...(files.some(file => file.type !== 'other') ? {
+      breakdown: Object.fromEntries(['pages', 'posts', 'other'].map(type => [
+        type, [...urlsByType.values()].filter(value => value === type).length,
+      ])),
+    } : {}),
   };
 }
 
-export async function auditSite(target, parentSignal, fetchPage = fetchPublicPage, {includeInventory = false, area = ''} = {}) {
+export async function auditSite(target, parentSignal, fetchPage = fetchPublicPage, {includeInventory = false, area = '', onProgress = () => {}} = {}) {
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(9500)]);
   let page;
+  onProgress({stage: 'connect'});
   try {
     page = await fetchPage(target, signal);
   } catch {
@@ -275,6 +359,7 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
   if (page.status !== 200 || !/^(text\/html|application\/xhtml\+xml)\b/i.test(page.headers['content-type'] || '')) {
     return {...result, error: 'The URL did not return an HTML page with HTTP 200.'};
   }
+  onProgress({stage: 'entry', path: new URL(page.url).pathname, status: page.status});
   result.page = inspectHtml(page.text, page.headers);
   const url = new URL(page.url);
   const robotsUrl = new URL('/robots.txt', url);
@@ -288,45 +373,88 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
   const dnsFetch = Promise.allSettled([resolver.resolveTxt(url.hostname)]);
   let candidates = additionalPages({url: page.url, links: initialLinks}, 4);
   if (includeInventory) {
+    onProgress({stage: 'discovery'});
     const [robots] = await robotsFetch;
     const robotsInfo = readRobots(robots, robotsUrl, url);
-    const discoverySignal = AbortSignal.any([signal, AbortSignal.timeout(2600)]);
+    const discoverySignal = AbortSignal.any([signal, AbortSignal.timeout(3600)]);
     sitemap = await inspectSitemap(origin, robotsInfo.sitemaps || [], discoverySignal, fetchPage, urls => { sitemapUrls = urls; });
     const discovered = buildInventory(origin, page, sitemapUrls, [page]);
+    onProgress({stage: 'sitemap', status: sitemap.status, listed: sitemap.urlCount, discovered: discovered.size});
     const primaryActions = readAuditPage(page, result.page).actions.filter(action => action.canCheck);
-    candidates = selectInventoryPages(discovered, origin, page, 7, primaryActions.map(action => action.destination));
+    candidates = selectInventoryPages(discovered, origin, page, 12, primaryActions.map(action => action.destination));
+    if (url.pathname !== '/') {
+      const home = new URL('/', origin);
+      candidates = [home, ...candidates.filter(candidate => candidate.href !== home.href)];
+    }
   }
-  const [sampled, [robots], [dns]] = await Promise.all([
-    Promise.allSettled(candidates.map(candidate => fetchPage(candidate, signal, 0, origin))),
-    robotsFetch,
-    dnsFetch,
-  ]);
   const pages = new Map([[page.url, page]]);
   const statuses = new Map([[page.url, page.status]]);
   const unavailable = [];
-  for (const [index, response] of sampled.entries()) {
-    if (response.status !== 'fulfilled') {
-      unavailable.push({url: candidates[index].href, status: null});
-      if (includeInventory) statuses.set(candidates[index].href, null);
-      continue;
+  const attempted = [{url: target, finalUrl: page.url, status: page.status, readable: true, redirects: page.redirects || []}];
+  const seen = new Set([page.url, target]);
+  const sampleLimit = includeInventory ? 8 : 5;
+  const attemptLimit = includeInventory ? 12 : 5;
+  const queue = [...candidates];
+  const reportedPages = new Set([page.url]);
+  onProgress({stage: 'crawl', inspected: 1, limit: sampleLimit});
+  while (queue.length && pages.size < sampleLimit && attempted.length < attemptLimit && !signal.aborted) {
+    const batch = [];
+    const slots = Math.min(sampleLimit - pages.size, attemptLimit - attempted.length);
+    while (queue.length && batch.length < slots) {
+      const candidate = queue.shift();
+      if (seen.has(candidate.href)) continue;
+      seen.add(candidate.href);
+      batch.push(candidate);
     }
-    const candidate = response.value;
-    if (new URL(candidate.url).origin !== origin) continue;
-    statuses.set(candidates[index].href, candidate.status);
-    statuses.set(candidate.url, candidate.status);
-    if (candidate.status === 200 && /^(text\/html|application\/xhtml\+xml)\b/i.test(candidate.headers['content-type'] || '')) {
-      pages.set(candidate.url, candidate);
-    } else {
-      unavailable.push({url: candidates[index].href, status: candidate.status});
+    const sampled = await Promise.allSettled(batch.map(async candidate => {
+      let response;
+      try { response = await fetchPage(candidate, signal, 0, origin); }
+      catch (error) {
+        onProgress({stage: 'page_unavailable', path: candidate.pathname});
+        throw error;
+      }
+      const final = new URL(response.url);
+      const readable = final.origin === origin && response.status === 200 &&
+        /^(text\/html|application\/xhtml\+xml)\b/i.test(response.headers['content-type'] || '');
+      if (readable && reportedPages.has(response.url)) {
+        onProgress({stage: 'duplicate', path: candidate.pathname, destination: final.pathname});
+      } else if (readable) {
+        reportedPages.add(response.url);
+        onProgress({stage: 'page', path: final.pathname, inspected: reportedPages.size, limit: sampleLimit});
+      } else {
+        onProgress({stage: 'page_unavailable', path: candidate.pathname, status: response.status});
+      }
+      return response;
+    }));
+    for (const [index, response] of sampled.entries()) {
+      const requested = batch[index].href;
+      if (response.status !== 'fulfilled' || new URL(response.value.url).origin !== origin) {
+        unavailable.push({url: requested, status: null});
+        attempted.push({url: requested, status: null, readable: false, redirects: []});
+        if (includeInventory) statuses.set(requested, null);
+        continue;
+      }
+      const candidate = response.value;
+      seen.add(candidate.url);
+      statuses.set(requested, candidate.status);
+      statuses.set(candidate.url, candidate.status);
+      const readable = candidate.status === 200 && /^(text\/html|application\/xhtml\+xml)\b/i.test(candidate.headers['content-type'] || '');
+      attempted.push({url: requested, finalUrl: candidate.url, status: candidate.status, readable,
+        redirects: candidate.redirects || [], duplicateDestination: readable && pages.has(candidate.url)});
+      if (readable) pages.set(candidate.url, candidate);
+      else unavailable.push({url: requested, status: candidate.status});
     }
   }
-  const homepage = [...pages.values()].find(candidate => {
+  const [[robots], [dns]] = await Promise.all([robotsFetch, dnsFetch]);
+  const rootAttempt = attempted.find(item => new URL(item.url).pathname === '/' && item.readable);
+  const homepage = (rootAttempt && pages.get(rootAttempt.finalUrl)) || [...pages.values()].find(candidate => {
     const address = new URL(candidate.url);
     return address.pathname === '/' && !address.search;
   });
   result.robots = readRobots(robots, robotsUrl, url);
   const pageEvidence = [...pages.values()].map(candidate =>
     readAuditPage(candidate, candidate === page ? result.page : inspectHtml(candidate.text, candidate.headers)));
+  onProgress({stage: 'evidence'});
   [result.sitemap, result.siteReview] = await Promise.all([
     sitemap ?? inspectSitemap(origin, result.robots.sitemaps || [], signal, fetchPage),
     summarizeAuditPages(pageEvidence, origin, signal, fetchPage, statuses),
@@ -334,17 +462,37 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
   result.siteReview.unavailable = unavailable;
   if (includeInventory) {
     const discovered = buildInventory(origin, page, sitemapUrls, [...pages.values()]);
+    result.overview = {
+      requestedUrl: target,
+      loadedUrl: page.url,
+      httpStatus: page.status,
+      homepageUrl: homepage?.url || null,
+      attempted: attempted.length,
+      duplicateDestinations: attempted.filter(item => item.duplicateDestination).length,
+      unavailable: unavailable.length,
+      inspected: pageEvidence.length,
+    };
     result.inventory = inventoryReport(discovered, statuses, result.siteReview.pages, result.sitemap.status, origin);
+    result.attemptedPages = attempted;
     const robotsSource = readableRobots(robots) ? robots.value.text : null;
     for (const evidence of result.siteReview.pages) {
       const source = [...pages.values()].find(candidate => candidate.url === evidence.url || new URL(candidate.url).pathname === new URL(evidence.url).pathname);
+      if (source) {
+        evidence.content = inspectPageContent(source.text, source.url);
+        evidence.raw = collectRubricEvidence(source.text, source.url, inspectHtml(source.text, source.headers));
+        evidence.group = discovered.get(new URL(evidence.url).origin + (new URL(evidence.url).pathname.replace(/\/+$/, '') || '/'))?.group || 'Other';
+      }
       if (area && source) {
         const body = source.text.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1];
         const markup = body?.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '') || '';
         const phrase = area.toLowerCase().replace(/\s+/g, ' ').trim();
         const visible = markup.replace(/<[^>]*>/g, ' ').replace(/(?:&nbsp;|\s)+/gi, ' ').toLowerCase();
         const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        evidence.areaMatch = Boolean(phrase && new RegExp('(?:^|[^\\p{L}\\p{N}])' + escaped + '(?=$|[^\\p{L}\\p{N}])', 'u').test(visible));
+        const matcher = new RegExp('(?:^|[^\\p{L}\\p{N}])' + escaped + '(?=$|[^\\p{L}\\p{N}])', 'u');
+        evidence.areaMatch = Boolean(phrase && matcher.test(visible));
+        evidence.areaExcerpts = [...(evidence.raw?.mainExcerpts || []).map(value => ({...value, region: 'main'})),
+          ...(evidence.raw?.footerExcerpts || []).map(value => ({...value, region: 'footer'}))]
+          .filter(value => phrase && matcher.test(value.text.toLowerCase())).slice(0, 3);
       }
       const address = new URL(evidence.url);
       evidence.googlebot = robotsSource === null ? null : inspectRobots(robotsSource, address.pathname)

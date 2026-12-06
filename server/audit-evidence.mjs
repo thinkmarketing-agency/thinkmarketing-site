@@ -19,7 +19,7 @@ export function readAuditPage(page, metadata) {
   const origin = new URL(page.url).origin;
   const actions = new Map();
   const phones = new Set();
-  for (const {href, url, text} of links) {
+  for (const {href, url, text, visibleText} of links) {
     const phone = href.match(/^tel:([+\d(). -]+)/i)?.[1];
     if (phone) phones.add(phone.replace(/[^\d+]/g, ''));
     const kind = phone ? 'call' : /^mailto:/i.test(href) ? 'email' : actionTypes.find(([, re]) => re.test(text))?.[0];
@@ -28,7 +28,9 @@ export function readAuditPage(page, metadata) {
     const placement = url ? (url.origin === origin ? 'same-site link' : 'external link') : 'contact link';
     const canCheck = url?.origin === origin && !url.search && !url.hash &&
       !/\.(?:pdf|zip|png|jpe?g|docx?|xlsx?)$/i.test(url.pathname);
-    actions.set(kind + destination, {kind, label: text || kind, destination, placement, canCheck: !!canCheck});
+    actions.set(kind + destination + (phone ? visibleText : ''), {
+      kind, label: text || kind, ...(phone ? {visibleLabel: visibleText} : {}), destination, placement, canCheck: !!canCheck,
+    });
   }
 
   const address = [];

@@ -29,6 +29,8 @@ def graph(slug):
         crumbs=[{'@type':'ListItem','position':1,'name':'Home','item':url()}]
         if slug in ('local-seo','ai-search-visibility'):
             crumbs.append({'@type':'ListItem','position':2,'name':'Digital Marketing','item':url('marketing')})
+        if slug == 'toolbox/audit':
+            crumbs.append({'@type':'ListItem','position':2,'name':'Marketing Toolbox','item':url('toolbox')})
         crumbs.append({'@type':'ListItem','position':len(crumbs)+1,'name':SITE['pages'][slug]['label'],'item':canonical})
         nodes.append({'@type':'BreadcrumbList','@id':canonical+'#breadcrumb','itemListElement':crumbs})
         page['breadcrumb'] = {'@id': canonical + '#breadcrumb'}
@@ -88,6 +90,8 @@ def enrich(html, slug, production=False):
     html = re.sub(r'<img\b[^>]*>', image_attrs, html)
     if slug:
         parent='<span aria-hidden="true"> / </span><a href="/marketing/">Digital Marketing</a>' if slug in ('local-seo','ai-search-visibility') else ''
+        if slug == 'toolbox/audit':
+            parent = '<span aria-hidden="true"> / </span><a href="/toolbox/">Marketing Toolbox</a>'
         crumb = f'<nav class="breadcrumb wrap" aria-label="Breadcrumb"><a href="/">Home</a>{parent}<span aria-hidden="true"> / </span><span aria-current="page">{escape(data["label"])}</span></nav>'
         html = html.replace('<main id="main">', '<main id="main">' + crumb)
     arrow = '<svg class="link-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 13 13 3M4 3h9v9"/></svg>'

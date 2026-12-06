@@ -18,8 +18,9 @@ export function readLinks(source, base) {
   return [...markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].map(([, attributes, text]) => {
     const attributesByName = attrs(attributes);
     const href = attributesByName.href || '';
+    const visibleText = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
     return {
-      href,
+      href, visibleText,
       url: webUrl(href, base),
       text: (attributesByName['aria-label'] || text.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 120),
     };

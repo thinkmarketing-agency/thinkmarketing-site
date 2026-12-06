@@ -4,7 +4,7 @@ const status = get('tb-status');
 const state = {
   tool: '', step: 0, url: '', business: '', area: '', goal: 'Receive inquiries',
   pages: new Set(['Services', 'About', 'Contact']), features: new Set(), extraPages: 0,
-  audit: null, auditInputs: null, selectedFinding: null, contact: false, email: '', consent: false,
+  audit: null, selectedFinding: null, contact: false, email: '', consent: false,
 };
 const pages = ['Services', 'About', 'Contact', 'Service areas', 'Gallery', 'FAQ', 'Menu', 'Shop'];
 const features = [
@@ -15,7 +15,7 @@ const features = [
   ['local', 'Local SEO beyond basic search setup'],
   ['custom', 'Custom integrations, migration, or extra functionality'],
 ];
-const priceData = JSON.parse(get('tb-prices').textContent);
+const priceData = JSON.parse(get('tb-prices')?.textContent || '[]');
 const priced = new Map(priceData.map(item => [item.id, item]));
 const money = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', maximumFractionDigits: 0});
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
@@ -45,7 +45,11 @@ async function post(path, data, signal = AbortSignal.timeout(18000)) {
   let result;
   try { result = await response.json(); }
   catch { throw Error('The Toolbox service is unavailable. Please try again later.'); }
-  if (!response.ok) throw Error(result.error + (result.httpStatus ? ` (HTTP ${result.httpStatus})` : ''));
+  if (!response.ok) {
+    const error = Error(result.error + (result.httpStatus ? ` (HTTP ${result.httpStatus})` : ''));
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 
@@ -58,8 +62,6 @@ const checkbox = (key, value, label) =>
   `<label class="tb-option"><input type="checkbox" name="${key}" value="${escape(value)}" ${state[key].has(value) ? 'checked' : ''}><span>${escape(label)}</span></label>`;
 
 function choose(tool) {
-  scan?.abort();
-  scan = null;
   state.tool = tool;
   state.step = 0;
   state.contact = false;
@@ -123,124 +125,12 @@ function planPreview(full) {
     </section>`;
 }
 
-const diagnosticCategories = ['Page content', 'Local signals', 'Contact paths', 'Search access'];
-const diagnosticStatuses = {
-  first: ['×', 'Fix first'],
-  review: ['!', 'Review'],
-  clear: ['✓', 'Passed'],
-  unknown: ['?', 'Couldn’t verify'],
+const checkLabels = {
+  pass: 'Pass', attention: 'Needs attention', fail: 'Fail', unverified: 'Unverified', 'not-applicable': 'Not applicable',
 };
 
-function auditFindings(report) {
-  const [entry] = report.pages;
-  const checks = [];
-  const add = (group, status, title, observed, why, next, source, label = 'Evidence page') =>
-    checks.push({id: String(checks.length + 1), group, status, title, observed, why, next, source, label});
-
-  const broken = new Set();
-  for (const page of report.pages) {
-    for (const action of page.actions) {
-      if (broken.size >= 4 || ![404, 410].includes(action.httpStatus) || broken.has(action.destination)) continue;
-      broken.add(action.destination);
-      add('Contact paths', 'first', `“${action.label}” leads to a missing page`,
-        `The link on ${new URL(page.url).pathname} points to ${new URL(action.destination).pathname}, which returned HTTP ${action.httpStatus}.`,
-        'Customers who use this link reach a missing page.',
-        'Replace the link with the current destination, then test it from the page where it appears.', page.url, 'Page with the link');
-    }
-  }
-  const restricted = report.pages.filter(page => page.googlebot?.status === 'blocked' ||
-    [page.xRobotsTag, ...page.indexDirectives.map(item => item.content)].some(value => /\b(?:noindex|none)\b/i.test(value)));
-  for (const page of restricted.slice(0, 4)) {
-    const path = new URL(page.url).pathname;
-    const robotsBlocked = page.googlebot?.status === 'blocked';
-    const header = /\b(?:noindex|none)\b/i.test(page.xRobotsTag) ? `X-Robots-Tag: ${page.xRobotsTag}` : '';
-    const meta = page.indexDirectives.filter(item => /\b(?:noindex|none)\b/i.test(item.content))
-      .map(item => `meta ${item.agent}: ${item.content}`);
-    const observed = [robotsBlocked && `robots.txt blocks Googlebot with the rule ${page.googlebot.rule}`, header, ...meta].filter(Boolean).join(' · ');
-    add('Search access', page === entry || path === '/' ? 'first' : 'review',
-      `Search restriction on ${path}`, observed,
-      'The robots rule can block Googlebot from crawling this page. An applicable noindex directive can keep it out of search results.',
-      'Confirm the restriction is intentional. If this page should be public in search, review the rule or directive in your site settings.',
-      robotsBlocked ? report.robots.url : page.url, robotsBlocked ? 'View robots.txt' : 'View affected page');
-  }
-
-  const incomplete = report.pages.filter(page => !page.title || !page.h1Count);
-  if (incomplete.length) {
-    const page = incomplete[0];
-    const missing = [!page.title && 'title element', !page.h1Count && 'main heading (H1)'].filter(Boolean).join(' and ');
-    add('Page content', 'review', `Missing ${missing}`,
-      `No ${missing} was found in the HTML for ${new URL(page.url).pathname}. ${incomplete.length} of ${report.pages.length} inspected pages lack a title or H1.`,
-      'A descriptive page title and heading help people identify the subject of a page.',
-      'Add a specific title and main heading that describe the page’s service, product, or purpose.', page.url);
-  }
-  if (report.duplicateTitles.length) {
-    const duplicate = report.duplicateTitles[0];
-    add('Page content', 'review', 'Pages share the same title',
-      `“${duplicate.title}” appeared on ${duplicate.urls.length} pages, including ${duplicate.urls.slice(0, 3).map(url => new URL(url).pathname).join(', ')}.`,
-      'Repeated titles make distinct pages harder to tell apart.',
-      'Name each page for its own subject or service area.', duplicate.urls[0]);
-  }
-  if (!checks.some(check => check.group === 'Page content')) {
-    add('Page content', 'clear', 'Titles and main headings found',
-      `All ${report.pages.length} inspected pages had a title and H1. Entry-page H1: “${entry.h1[0]}”.`,
-      'These are detectable cues that introduce each page’s subject.',
-      'Check that each heading tells a customer what the page is about in plain language.', entry.url);
-  }
-
-  const visibleArea = report.pages.find(page => page.areaMatch);
-  const local = report.pages.find(page => page.business.serviceAreas.length || page.business.structuredAddresses.length);
-  const localObserved = local && [...local.business.serviceAreas, ...local.business.structuredAddresses].slice(0, 3).join(' · ');
-  const localStatus = visibleArea ? 'clear' : state.area.trim() ? 'review' : local ? 'clear' : 'unknown';
-  add('Local signals', localStatus,
-    visibleArea ? 'Service area found in page copy'
-      : state.area.trim() ? 'Provided service area wasn’t found in page copy'
-      : local ? 'Structured location found' : 'Structured location not detected',
-    visibleArea ? `“${state.area.trim()}” appears in the readable HTML for ${new URL(visibleArea.url).pathname}.`
-      : [state.area.trim() && `The scan didn’t match “${state.area.trim()}” in the readable HTML. A variation of the name may be present.`,
-        local ? `Public structured data lists ${localObserved}.`
-          : `No structured address or service area was detected in the ${report.pages.length} inspected pages.`].filter(Boolean).join(' '),
-    'Location information helps customers confirm coverage. Structured data can express that information in a machine-readable format.',
-    visibleArea || local && !state.area.trim() ? 'Check that your coverage details are easy to find near the services you offer.'
-      : 'If you serve customers locally, make your location or coverage clear in visible copy and consider matching structured data.',
-    visibleArea?.url || local?.url || entry.url);
-
-  const path = report.pages.find(page => page.actions.length || page.formPresent);
-  if (!broken.size) {
-    add('Contact paths', path ? 'clear' : 'review', path ? 'Contact path detected' : 'No contact path detected',
-      path ? `On ${new URL(path.url).pathname}: ${path.actions.slice(0, 3).map(action => action.label).join(' · ') || 'HTML form'}.`
-        : 'No recognizable call, email, booking, quote, or order link or HTML form was detected in the inspected pages.',
-      'A clear next step makes it easier for customers to reach you.',
-      path ? 'Test the full action on a phone. This scan checks HTML and some link responses; it does not submit forms or test external booking flows.'
-        : 'Add a clear contact or booking action near the services customers are reading.', path?.url || entry.url);
-  }
-
-  const missing = report.unavailable.find(page => [404, 410].includes(page.status) && !broken.has(page.url));
-  if (missing) {
-    add('Search access', 'review', `Discovered page returns HTTP ${missing.status}`,
-      `The scanner requested ${new URL(missing.url).pathname} and received HTTP ${missing.status}.`,
-      'Visitors or crawlers following this URL reach a missing page.',
-      'Update links and sitemap entries for this URL, or redirect it if the page moved.', missing.url, 'View requested URL');
-  }
-  if (!restricted.length) {
-    add('Search access', report.robots.crawlers ? 'clear' : 'unknown',
-      report.robots.crawlers ? 'No restriction detected in tested signals' : 'Robots rules couldn’t be verified',
-      report.robots.crawlers ? 'No noindex directive or Googlebot block was detected on the inspected pages.'
-        : `robots.txt could not be interpreted${Number.isInteger(report.robots.status) ? ` (HTTP ${report.robots.status})` : ''}.`,
-      'Crawl and index directives can affect discovery. This check does not establish whether any page is indexed.',
-      'For indexing status, check the important URLs in your Google Search Console account.', report.robots.url, 'View robots.txt');
-  }
-  if (report.sitemap.status !== 'read') {
-    add('Search access', 'unknown', 'Sitemap couldn’t be fully verified', sitemapText(report),
-      'An accessible sitemap can help search engines discover URLs and gives you an inventory to maintain.',
-      'Check that your sitemap opens and that robots.txt lists the correct sitemap URL.',
-      report.sitemap.sources[0] || new URL('/sitemap.xml', entry.url).href, 'View sitemap URL');
-  }
-  return checks;
-}
-
-function diagnosticBadge(status) {
-  const [symbol, label] = diagnosticStatuses[status];
-  return `<span class="tb-signal tb-${status}"><span aria-hidden="true">${symbol}</span> ${label}</span>`;
+function checkBadge(status) {
+  return `<span class="tb-check-badge tb-check-${status}">${checkLabels[status]}</span>`;
 }
 
 function discoveryCount(report) {
@@ -248,16 +138,29 @@ function discoveryCount(report) {
   return `${inventory.qualifyingCount === 'at-least' ? 'At least ' : ''}${inventory.discovered.toLocaleString()}`;
 }
 
-function auditInventory(report) {
+function auditInventory(report, findings) {
+  const normalize = path => path.replace(/\/$/, '') || '/';
+  const flags = new Map();
+  for (const item of findings) {
+    for (const evidence of item.evidence) {
+      if (!evidence.url || new URL(evidence.url).origin !== new URL(report.overview.loadedUrl).origin) continue;
+      const path = normalize(new URL(evidence.url).pathname);
+      if (!flags.has(path)) flags.set(path, item);
+    }
+  }
+  const max = Math.max(1, ...report.inventory.groups.map(group => group.count));
   const {inventory} = report;
   return `<section class="tb-inventory" aria-labelledby="tb-inventory-title">
-    <h3 id="tb-inventory-title">Site inventory</h3>
-    <p class="tb-muted">${inventory.listedInSitemap.toLocaleString()} URLs in readable sitemap files · Categories are inferred from URL paths.</p>
+    <p class="eyebrow">Site inventory</p><h3 id="tb-inventory-title">What’s on the site</h3>
+    <p class="tb-muted">${inventory.listedInSitemap.toLocaleString()} eligible inventory URLs came from sitemap files. Inventory groups are inferred from URL paths.</p>
+    ${report.sitemap?.files?.length ? `<details class="tb-inventory-group"><summary><strong>Sitemap sources</strong></summary>
+      <ul>${report.sitemap.files.map(file => `<li>${safeLink(file.url, new URL(file.url).pathname)} · ${file.urlCount} listed URLs</li>`).join('')}</ul></details>` : ''}
     ${inventory.listed < inventory.discovered ? `<p class="tb-muted">Showing up to ${inventory.listed.toLocaleString()} URL examples, including the attempted pages. Counts cover all discovered URLs.</p>` : ''}
     ${inventory.groups.map(group => `<details class="tb-inventory-group">
-      <summary><strong>${escape(group.name)}</strong><span>${group.count.toLocaleString()} ${group.count === 1 ? 'URL' : 'URLs'}</span></summary>
+      <summary><strong>${escape(group.name)}</strong><span class="tb-site-bar" aria-hidden="true"><i style="width:${group.count / max * 100}%"></i></span><span>${group.count.toLocaleString()} ${group.count === 1 ? 'URL' : 'URLs'}</span></summary>
       ${group.pages.length ? `<ul>${group.pages.map(page => `<li>
         <div>${safeLink(page.url, page.path)}${page.title ? `<p>${escape(page.title)}</p>` : ''}${page.heading ? `<p class="tb-muted">H1 · ${escape(page.heading)}</p>` : ''}</div>
+        ${flags.has(normalize(page.path)) ? button('View finding', `check-${flags.get(normalize(page.path)).id}`) : ''}
         <span class="tb-inventory-state">${page.status === 'inspected' ? 'Inspected' : page.status === 'discovered' ? 'Discovered'
           : page.httpStatus && page.httpStatus !== 200 ? `HTTP ${page.httpStatus}` : 'Couldn’t inspect'}</span>
       </li>`).join('')}</ul>` : '<p class="tb-muted">This group is included in the count. Its URLs are outside the displayed sample.</p>'}
@@ -265,54 +168,174 @@ function auditInventory(report) {
   </section>`;
 }
 
-const sitemapText = ({sitemap}) => sitemap.status === 'unavailable' ? 'Could not read a same-site sitemap.'
-  : `${sitemap.urlCount} same-site URLs observed in a partial sitemap read.`;
+function rawAuditEvidence(report) {
+  if (!report.pages.length) return '';
+  const elementRows = list => list.map(item => `<li><strong>${escape(item.element.toUpperCase())}</strong> · ${escape(item.text)}</li>`).join('');
+  return `<details class="tb-check-group tb-raw-evidence">
+    <summary>Collected page evidence</summary>
+    <p class="tb-muted">These bounded extracts come from the public HTML. Page sections and navigation reflect the source markup.</p>
+    ${report.pages.map(page => `<details class="tb-check">
+      <summary>${escape(new URL(page.url).pathname)} · ${escape(page.title || 'Title unavailable')}</summary>
+      <div class="tb-check-content">
+        <p>${safeLink(page.url, 'Open inspected page ↗')}</p>
+        <dl>
+          <dt>Meta description</dt><dd>${escape(page.raw?.metaDescription || 'None captured')}</dd>
+          <dt>Canonical</dt><dd>${escape(page.canonical || 'None captured')}</dd>
+          <dt>Indexing directives</dt><dd>${escape([...page.indexDirectives.map(item => `${item.agent}: ${item.content}`), page.xRobotsTag].filter(Boolean).join(' · ') || 'None detected')}</dd>
+          <dt>Googlebot rule</dt><dd>${escape(page.googlebot ? `${page.googlebot.status}${page.googlebot.rule ? ' · ' + page.googlebot.rule : ''}` : 'Unverified')}</dd>
+          <dt>Structured business details</dt><dd>${escape([...page.business.structuredAddresses, ...page.business.serviceAreas, ...page.business.structuredHours].join(' · ') || 'None captured')}</dd>
+        </dl>
+        ${Object.values(page.raw?.context || {}).some(items => items.length) ? `<h4>Coverage, availability, and follow-up excerpts</h4><ul>${elementRows(Object.values(page.raw.context).flat())}</ul>` : ''}
+        ${page.raw?.mainExcerpts.length ? `<h4>Main excerpts</h4><ul>${elementRows(page.raw.mainExcerpts)}</ul>` : ''}
+        ${page.raw?.footerExcerpts.length ? `<h4>Footer excerpts</h4><ul>${elementRows(page.raw.footerExcerpts)}</ul>` : ''}
+        ${page.raw?.navigationLinks.length ? `<h4>Navigation links</h4><ul>${page.raw.navigationLinks.map(link => `<li>${safeLink(link.destination, link.label || link.destination)}</li>`).join('')}</ul>` : ''}
+        ${page.actions.length ? `<h4>Action links</h4><ul>${page.actions.map(action => `<li>
+          ${escape(action.label)} · ${safeLink(action.destination, action.destination)}${Number.isInteger(action.httpStatus) ? ` · HTTP ${action.httpStatus}` : ''}
+        </li>`).join('')}</ul>` : ''}
+      </div>
+    </details>`).join('')}
+  </details>`;
+}
+
+function snapshotContents(report) {
+  const scan = report.overview;
+  const homepage = report.pages.find(page => page.url === scan.homepageUrl);
+  const image = scan.snapshot?.status === 'captured' && /^[a-z0-9+/]+=*$/i.test(scan.snapshot.jpeg)
+    ? `<img src="data:image/jpeg;base64,${scan.snapshot.jpeg}" alt="Screenshot of the scanned homepage" width="960" height="570">` : '';
+  return `${report.pending?.snapshot ? '<div class="tb-snapshot-fallback"><small>Capturing homepage…</small></div>' : image || `<div class="tb-snapshot-fallback">
+        <small>${homepage ? 'Homepage HTML excerpt' : 'Homepage not inspected'}</small>
+        <strong>${escape(homepage?.content?.headline || homepage?.title || 'No homepage screenshot available')}</strong>
+        ${homepage?.content?.intro ? `<p>${escape(homepage.content.intro)}</p>` : ''}
+        ${homepage ? '<span>Screenshot unavailable</span>' : ''}
+      </div>`}
+      ${scan.homepageUrl ? `<figcaption>${safeLink(scan.homepageUrl, 'Open homepage ↗')}</figcaption>` : ''} `;
+}
+
+function scanOverview(report) {
+  const scan = report.overview;
+  const rerouted = scan.requestedUrl !== scan.loadedUrl;
+  const sitemap = report.sitemap;
+  const sitemapCount = sitemap?.urlCount;
+  const attempts = [
+    scan.attempted !== scan.inspected && `${scan.attempted} URLs attempted`,
+    scan.duplicateDestinations && `${scan.duplicateDestinations} duplicate destination${scan.duplicateDestinations === 1 ? '' : 's'}`,
+    scan.unavailable && `${scan.unavailable} unavailable`,
+  ].filter(Boolean).join(' · ');
+  return `<section class="tb-scan-overview" aria-labelledby="tb-overview-title">
+    <div class="tb-scan-main">
+      <div class="tb-scan-url"><span class="tb-live-signal ${scan.error ? 'tb-scan-problem' : ''}"><i aria-hidden="true"></i> ${scan.error ? 'Page not inspected' : 'Site responded'}</span>
+        ${scan.httpStatus ? `<span class="tb-http-code">HTTP ${scan.httpStatus}</span>` : ''}
+      </div>
+      <h2 class="tb-heading" id="tb-overview-title" tabindex="-1">${safeLink(scan.loadedUrl, new URL(scan.loadedUrl).host + new URL(scan.loadedUrl).pathname.replace(/\/$/, ''))}</h2>
+      ${scan.error ? `<p class="tb-scan-origin">${escape(scan.error)}</p>` : ''}
+      ${rerouted ? `<p class="tb-scan-origin">Requested ${escape(scan.requestedUrl)}. The scan used the address above.</p>` : ''}
+      <dl class="tb-scan-metrics">
+        <div><dt>${Number.isInteger(sitemapCount) ? 'URLs listed in sitemaps' : 'URLs discovered'}</dt><dd>${
+          Number.isInteger(sitemapCount) ? `${sitemap.status === 'partial' ? '≥ ' : ''}${sitemapCount.toLocaleString()}`
+            : report.inventory.discovered ? discoveryCount(report) : '—'}</dd>
+          <small>${sitemap?.breakdown ? `${sitemap.breakdown.pages} pages · ${sitemap.breakdown.posts} posts · ${sitemap.breakdown.other} other URLs`
+            : Number.isInteger(sitemapCount) ? 'Unique entries in the sitemap files read.' : 'From public links. A site-wide total was not verified.'}</small></div>
+        <div><dt>Pages inspected</dt><dd>${scan.inspected.toLocaleString()}</dd><small>${attempts || 'Distinct pages read as public HTML.'}</small></div>
+      </dl>
+      <p class="tb-scan-date">Checked ${escape(new Date(report.checkedAt).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'}))}</p>
+    </div>
+    <figure class="tb-scan-snapshot" id="tb-audit-snapshot">${snapshotContents(report)}</figure>
+  </section>`;
+}
+
+function narrativeContents(report) {
+  if (report.pending?.narrative) return '<h3 id="tb-narrative-heading">Site summary</h3><p>Preparing the summary from the audit evidence…</p>';
+  return `<h3 id="tb-narrative-heading">${report.narrative.type === 'ai' ? 'AI site summary' : 'Site summary'}</h3>
+      ${report.narrative.observations.length ? report.narrative.observations.map(item => `<div>
+        <p>${escape(item.text)}</p>
+        ${item.ids.map(id => button(`Check ${id}`, `check-${id}`)).join('')}
+      </div>`).join('') : '<p>There wasn’t enough page evidence to describe this site.</p>'}
+      <p class="tb-muted">${report.narrative.type === 'ai' ? 'The summary uses the audit evidence. Statuses come from the checklist rules.' : 'Automatic overview from the scanner. An AI summary was not available for this scan.'}</p>`;
+}
 
 function auditReport(report) {
-  const [entry] = report.pages;
-  const findings = auditFindings(report);
-  const priority = findings.filter(item => item.status === 'first');
-  const top = priority[0];
-  const groups = diagnosticCategories.map(group => {
-    const checks = findings.filter(item => item.group === group);
-    const order = ['first', 'review', 'unknown', 'clear'];
-    const status = order.find(level => checks.some(check => check.status === level));
-    return {group, checks, status};
-  });
+  const {checks, counts, priority} = report.rubric;
+  const groups = [...new Set(checks.map(check => check.group))];
+  const issues = priority.map(id => checks.find(check => check.id === id));
+  const confirmed = new Set(checks.filter(check => check.status === 'fail').map(check => check.issueKey || check.id)).size;
+  const lead = issues.find(check => check.status === 'fail');
+  const filters = [['all', 'All checks', checks.length], ...Object.entries(counts)
+    .map(([key, count]) => [key, checkLabels[key], count]).filter(([key, , count]) => key !== 'not-applicable' || count)];
   return `<div class="tb-result tb-audit-report">
-    <div class="tb-report-head">
-      <div><p class="eyebrow">Website &amp; Local Visibility Audit</p>${heading('Website Diagnostics')}
-      <p>${safeLink(entry.url, new URL(entry.url).hostname)} · ${escape(new Date(report.checkedAt).toLocaleDateString())}</p></div>
-      <dl class="tb-report-counts"><div><dt>URLs discovered</dt><dd>${discoveryCount(report)}</dd></div>
-      <div><dt>Pages inspected</dt><dd>${report.pages.length}</dd></div></dl>
-    </div>
-    <section class="tb-priority ${top ? 'tb-priority-alert' : ''}" aria-labelledby="tb-priority-title">
-      <div>
-        <p class="tb-priority-label">${top ? `${priority.length} ${priority.length === 1 ? 'confirmed issue' : 'confirmed issues'} to check first` : 'Priority check'}</p>
-        <h3 id="tb-priority-title">${top ? escape(top.title) : 'No obvious blockers found in the pages we checked.'}</h3>
-        <p>${top ? escape(top.next) : 'Open the checks below to review the evidence and see which signals couldn’t be verified.'}</p>
+    ${scanOverview(report)}
+    ${lead ? `<section class="tb-panel tb-confirmed-issue" aria-labelledby="tb-confirmed-heading">
+      <h3 id="tb-confirmed-heading">${confirmed} confirmed issue${confirmed === 1 ? '' : 's'}</h3>
+      <p>${escape(lead.reason)}</p>
+      ${lead.evidence.length ? `<ul>${lead.evidence.slice(0, 2).map(item => `<li>
+        <strong>${escape(item.field)}</strong> · ${escape(item.value)} ${safeLink(item.url, 'Source ↗')}
+      </li>`).join('')}</ul>` : ''}
+      ${button('See the full check', `check-${lead.id}`)}
+    </section>` : ''}
+    <section aria-labelledby="tb-checklist-heading" class="tb-checklist">
+      <h3 id="tb-checklist-heading">${checks.length} checks evaluated</h3>
+      <p class="tb-muted">The checks cover sampled pages and observed signals. Open a check to see the rule, evidence, and status.</p>
+      <div class="tb-check-filters" aria-label="Filter audit checks">
+        ${filters.map(([key, label, count]) => `<button type="button" class="tb-check-filter tb-check-${key}" data-action="filter-${key}" aria-pressed="${key === 'all'}">
+          <strong>${count}</strong><span>${label}</span>
+        </button>`).join('')}
       </div>
-      ${top ? `<div class="tb-priority-evidence"><strong>Observed</strong><p>${escape(top.observed)}</p>
-        ${button('Explain this to me', `explain-${top.id}`)}</div>` : ''}
-    </section>
-    <section class="tb-diagnostics" aria-labelledby="tb-checks-title">
-      <h3 id="tb-checks-title">Diagnostic checks</h3>
-      <nav class="tb-diagnostic-nav" aria-label="Jump to a diagnostic check">
-        ${groups.map(({group, status}, index) => `<button type="button" data-action="category-${index}"><strong>${escape(group)}</strong>${diagnosticBadge(status)}</button>`).join('')}
-      </nav>
-      ${groups.map(({group, checks}, index) => `<section class="tb-diagnostic-group" id="tb-category-${index}">
-        <h4 tabindex="-1">${escape(group)}</h4>
-        ${checks.map(item => `<details class="tb-diagnostic-finding tb-${item.status}" id="tb-finding-${item.id}">
-          <summary>${diagnosticBadge(item.status)}<strong>${escape(item.title)}</strong><span class="tb-explain">Explain this to me</span></summary>
-          <div class="tb-explanation"><dl><dt>What we saw</dt><dd>${escape(item.observed)} ${safeLink(item.source, item.label)}</dd>
-          <dt>Why it matters</dt><dd>${escape(item.why)}</dd><dt>What to do</dt><dd>${escape(item.next)}</dd></dl>
-          ${['first', 'review'].includes(item.status) ? button('Ask Think Marketing about this issue', `discuss-${item.id}`) : ''}</div>
+      <p id="tb-check-filter-status" class="tb-sr-only" role="status"></p>
+      <div id="tb-check-groups">
+        ${groups.map(group => `<details class="tb-check-group">
+          <summary>${escape(group)}</summary>
+          ${checks.filter(check => check.group === group).map(check => `<details class="tb-check" id="tb-check-${check.id}" data-check-status="${check.status}">
+            <summary><strong>${check.id}. ${escape(check.title)}</strong>${checkBadge(check.status)}</summary>
+            <div class="tb-check-content">
+              <p><strong>Rule:</strong> ${escape(check.criterion)}</p>
+              <p><strong>What we found:</strong> ${escape(check.reason)}</p>
+              ${check.evidence.length ? `<ul class="tb-check-evidence">${check.evidence.map(item => `<li>
+                <strong>${escape(item.field)}</strong> · ${escape(item.value)} ${safeLink(item.url, 'Source ↗')}
+              </li>`).join('')}</ul>` : ''}
+              ${check.fix && ['fail', 'attention'].includes(check.status) ? `<p><strong>Next step:</strong> ${escape(check.fix)}</p>` : ''}
+            </div>
+          </details>`).join('')}
         </details>`).join('')}
-      </section>`).join('')}
+      </div>
     </section>
-    ${auditInventory(report)}
-    <p class="tb-muted">Up to eight pages receive HTML checks. This scan reads public HTML and discovery files. The <a href="/ai-search-visibility/" data-outbound>paid Search &amp; AI Visibility Review</a> also samples real customer questions across agreed AI services.</p>
+    ${auditInventory(report, issues)}
+    ${rawAuditEvidence(report)}
+    <section class="tb-panel tb-priority-list" aria-labelledby="tb-priority-heading">
+      <h3 id="tb-priority-heading">What to fix first</h3>
+      ${issues.length ? `<ol>${issues.map(check => `<li>
+        ${checkBadge(check.status)}<h4>${escape(check.fix)}</h4>
+        <p>${escape(check.reason)}</p>
+        <div class="tb-actions">${button('See evidence', `check-${check.id}`)}
+          ${button('Ask Think Marketing about this issue', `discuss-${check.id}`)}</div>
+      </li>`).join('')}</ol>` : '<p>No evidence-backed fixes were prioritized in the pages we could inspect. Review Unverified checks for gaps in coverage.</p>'}
+    </section>
+    <section class="tb-panel tb-report-narrative" id="tb-narrative-content" aria-labelledby="tb-narrative-heading">${narrativeContents(report)}</section>
   </div>`;
+}
+
+function filterAuditChecks(filter) {
+  let visible = 0;
+  for (const group of screen.querySelectorAll('.tb-check-group')) {
+    let count = 0;
+    for (const check of group.querySelectorAll('.tb-check')) {
+      check.hidden = filter !== 'all' && check.dataset.checkStatus !== filter;
+      if (!check.hidden) count++;
+    }
+    visible += count;
+    group.hidden = !count;
+    group.open = filter !== 'all' && count > 0;
+  }
+  for (const filterButton of screen.querySelectorAll('.tb-check-filter')) {
+    filterButton.setAttribute('aria-pressed', String(filterButton.dataset.action === `filter-${filter}`));
+  }
+  get('tb-check-filter-status').textContent = `${visible} checks shown.`;
+}
+
+function revealAuditCheck(id) {
+  filterAuditChecks('all');
+  const detail = get('tb-check-' + id);
+  detail.closest('.tb-check-group').open = true;
+  detail.open = true;
+  detail.querySelector('summary').focus();
 }
 
 function summary(forInquiry = false) {
@@ -330,20 +353,23 @@ function summary(forInquiry = false) {
     ].filter(Boolean).join('\n');
   }
   const report = state.audit;
-  const findings = auditFindings(report);
-  const selected = forInquiry && findings.find(item => item.id === state.selectedFinding);
+  const findings = report.rubric.checks;
+  const selected = forInquiry && findings.find(item => item.id === Number(state.selectedFinding));
   const inventory = report.inventory;
   const compact = value => String(value).slice(0, 250);
-  const findingLine = item => `${diagnosticStatuses[item.status][1]} · ${compact(item.title)}\n${compact(item.observed)}\nEvidence: ${compact(item.source)}`;
+  const findingLine = item => `Check ${item.id}: ${checkLabels[item.status]} · ${compact(item.title)}\n${compact(item.reason)}` +
+    (item.evidence[0] ? `\nEvidence: ${compact(item.evidence[0].value)} · ${compact(item.evidence[0].url)}` : '');
   return [
-    'Think Marketing · Website Diagnostics', compact(report.pages[0].url), business, report.checkedAt,
+    'Think Marketing · Website Diagnostics', compact(report.overview.loadedUrl), business, report.checkedAt,
     selected && `Visitor wants help with:\n${findingLine(selected)}`,
     `${discoveryCount(report)} URLs discovered · ${report.pages.length} pages inspected · ${inventory.listedInSitemap} URLs in readable sitemap files`,
     ...inventory.groups.map(group => {
       const examples = forInquiry ? group.pages.slice(0, 2).map(page => page.path.slice(0, 100)).join(', ') : '';
       return `${group.name} (${group.count})${examples ? ` · ${examples}` : ''}`;
     }),
-    ...findings.filter(item => item.status !== 'clear').slice(0, forInquiry ? 8 : findings.length).map(findingLine),
+    Object.entries(report.rubric.counts).map(([status, total]) => `${total} ${checkLabels[status]}`).join(' · '),
+    ...(forInquiry ? report.rubric.priority.map(id => findings.find(item => item.id === id)) : findings).map(findingLine),
+    ...report.narrative.observations.map(item => item.text),
     'Inspected pages:',
     ...report.pages.map(page => `${compact(page.url)} · ${compact(page.title || page.h1[0] || 'Title and H1 absent')}`),
     ...(!forInquiry ? inventory.groups.flatMap(group => [`${group.name} · ${group.pages.length} URLs listed`,
@@ -376,20 +402,12 @@ function inquiryForm() {
 const goals = ['Receive inquiries', 'Explain my services', 'Get bookings', 'Take online orders', 'Sell products'];
 function render() {
   status.textContent = '';
-  const plan = state.tool === 'plan';
-  const labels = plan ? ['Business and goal', 'Pages and features', 'Website plan'] : ['Website details', 'Audit results'];
+  const labels = ['Business and goal', 'Pages and features', 'Website plan'];
   get('tb-step').textContent = `Step ${state.step + 1} of ${labels.length} · ${labels[state.step]}`;
   get('tb-progress').max = labels.length;
   get('tb-progress').value = state.step + 1;
   let content;
-  if (!plan && state.step === 0) {
-    content = `<div class="tb-layout"><form class="tb-panel tb-fields" data-form="audit">${heading('Check my website')}
-      ${field('Website address', 'url', 'example.com', true)}
-      ${field('Business name or type (optional)', 'business', 'e.g. Juniper Plumbing')}
-      ${field('Service area (optional)', 'area', 'e.g. Central Oregon')}
-      <div class="tb-actions"><button class="tb-button" type="submit">Scan public pages</button></div>
-      </form><aside class="tb-panel tb-preview"><h3>What the scan covers</h3><p>We discover URLs from your sitemap and page links, then inspect up to eight representative pages for page content, local signals, contact paths and search access. Your business details are kept with the result for reference.</p><p class="tb-muted">Use a public page you’re comfortable having inspected.</p></aside></div>`;
-  } else if (plan && state.step < 2) {
+  if (state.step < 2) {
     const fields = state.step === 0 ?
       `${field('Business name or type (optional)', 'business', 'e.g. Juniper Plumbing')}
       ${field('Existing website (optional)', 'url', 'example.com')}
@@ -403,52 +421,231 @@ function render() {
       <div class="tb-actions">${state.step ? button('Back', 'back') : ''}<button class="tb-button" type="submit">${state.step ? 'See my plan' : 'Choose pages and features'}</button></div>
       </form><div id="tb-live-preview">${planPreview(false)}</div></div>`;
   } else {
-    content = (plan ? heading('Your website plan') + planPreview(true) : auditReport(state.audit)) +
-      `<div class="tb-actions">${button(plan ? 'Edit pages and features' : 'Edit website details', 'back')}
-      ${button(plan ? 'Check my website' : 'Plan a website', 'switch')}</div>` + handoff();
+    content = heading('Your website plan') + planPreview(true) +
+      `<div class="tb-actions">${button('Edit pages and features', 'back')}
+      <a class="tb-secondary" href="/toolbox/audit/" data-transfer-website>Check my website</a></div>` + handoff();
   }
   screen.innerHTML = `<div class="tb-enter">${content}</div>`;
   screen.querySelector('h2').focus();
 }
 
 let scan;
-async function runAudit(form) {
-  const inputs = {url: state.url, business: state.business, area: state.area};
-  if (state.audit && state.auditInputs.url === inputs.url && state.auditInputs.area === inputs.area) {
-    state.step = 1;
-    track('complete');
-    render();
+const auditForm = get('tb-audit-form');
+const feed = get('tb-scan-feed');
+const auditStatus = get('tb-feed-current');
+const transferKey = 'think-toolbox-website';
+
+function readTransferredWebsite() {
+  try {
+    const url = sessionStorage.getItem(transferKey) || '';
+    sessionStorage.removeItem(transferKey);
+    return url;
+  } catch { return ''; }
+}
+
+function linkWebsiteToOtherTool(url) {
+  try {
+    const address = new URL(url.includes('://') ? url : 'https://' + url);
+    if (['http:', 'https:'].includes(address.protocol) && !address.username && !address.password) {
+      address.search = '';
+      address.hash = '';
+      sessionStorage.setItem(transferKey, address.href);
+    }
+  } catch { /* Browser storage and prefill are optional. */ }
+}
+
+function feedEvent(event) {
+  const {stage, path, status: code, inspected, limit} = event;
+  let text;
+  let active;
+  switch (stage) {
+    case 'connect': active = 'Connecting to your site…'; break;
+    case 'entry':
+      text = `${path === '/' ? 'Homepage' : path} responded · HTTP ${code}`;
+      active = 'Looking for your sitemap and public links…';
+      break;
+    case 'discovery': active = 'Looking for your sitemap and public links…'; break;
+    case 'sitemap':
+      text = event.status === 'unavailable' ? 'Sitemap unavailable · discovering pages from site links'
+        : `${event.status === 'partial' ? 'Sitemap partially read' : 'Sitemap read'} · ${event.listed} URLs listed`;
+      active = 'Opening representative pages…';
+      break;
+    case 'crawl': active = 'Opening representative pages…'; break;
+    case 'page': text = `Opened ${path}`; active = 'Opening representative pages…'; break;
+    case 'page_unavailable': text = `Couldn’t read ${path}${code ? ` · HTTP ${code}` : ''}`; break;
+    case 'duplicate':
+      text = path === event.destination ? `${path} · already counted` : `${path} leads to ${event.destination} · already counted`;
+      break;
+    case 'evidence': active = 'Checking links, page evidence, and search signals…'; break;
+    case 'rubric': active = 'Evaluating the 40 audit checks…'; break;
+    default: return;
+  }
+  if (Number.isInteger(inspected) && Number.isInteger(limit)) {
+    get('tb-feed-count').textContent = `${inspected} of up to ${limit} pages read`;
+  }
+  if (text) {
+    const row = document.createElement('li');
+    row.className = stage === 'page_unavailable' || stage === 'duplicate' ||
+      stage === 'sitemap' && event.status !== 'read' ? 'tb-feed-note' : '';
+    row.textContent = text;
+    const list = get('tb-feed-events');
+    list.append(row);
+    if (list.children.length > 6) list.firstElementChild.remove();
+  }
+  if (active && auditStatus.textContent !== active) auditStatus.textContent = active;
+}
+
+async function readAuditStream(url, signal, onEvent) {
+  const response = await fetch('/api/toolbox-audit', {
+    method: 'POST', signal,
+    headers: {'Content-Type': 'application/json', Accept: 'application/x-ndjson'},
+    body: JSON.stringify({url}),
+  });
+  if (!response.ok || !response.body || !response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.rubric) throw Error(data?.error || 'The audit service is unavailable. Try again shortly.');
+    onEvent('report', data);
     return;
   }
-  const controller = new AbortController();
-  scan = controller;
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
-  for (const control of form.elements) control.disabled = true;
-  status.textContent = 'Scanning public pages, robots rules and sitemap. This can take about 10 seconds.';
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const dispatch = line => {
+    if (!line.trim()) return;
+    const {type, data} = JSON.parse(line);
+    if (type === 'error') throw Error(data.error);
+    onEvent(type, data);
+  };
+  const reader = response.body.getReader();
   try {
-    const report = await post('toolbox-audit', {url: inputs.url, area: inputs.area}, signal);
-    if (scan !== controller) return;
-    state.audit = report;
-    state.selectedFinding = null;
-    state.auditInputs = inputs;
-    state.step = 1;
-    track('complete');
-    render();
-  } catch (error) {
-    if (scan === controller) {
-      status.textContent = signal.aborted ? 'The scan timed out. Try again or check a different page.' : error.message;
-      for (const control of form.elements) control.disabled = false;
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      let end;
+      while ((end = buffer.indexOf('\n')) !== -1) {
+        dispatch(buffer.slice(0, end));
+        buffer = buffer.slice(end + 1);
+      }
     }
+    dispatch(buffer + decoder.decode());
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
   } finally {
-    if (scan === controller) scan = null;
+    reader.releaseLock();
   }
 }
 
-for (const control of document.querySelectorAll('[data-start]')) {
-  control.disabled = false;
-  control.addEventListener('click', () => choose(control.dataset.start));
+function showAuditReport() {
+  screen.innerHTML = `<div class="tb-enter">${auditReport(state.audit)}
+    <div class="tb-actions"><a class="tb-secondary" href="/toolbox/#plan" data-transfer-website>Plan a website</a></div>
+    ${handoff()}</div>`;
+  get('tb-overview-title').focus();
 }
-get('tb-home').addEventListener('click', () => choose(''));
+
+function settleAuditExtras(pending) {
+  if (pending.snapshot) {
+    pending.snapshot = false;
+    state.audit.overview.snapshot = null;
+    const figure = get('tb-audit-snapshot');
+    if (figure) figure.innerHTML = snapshotContents(state.audit);
+  }
+  if (pending.narrative) {
+    pending.narrative = false;
+    const narrative = get('tb-narrative-content');
+    if (narrative) narrative.innerHTML = narrativeContents(state.audit);
+  }
+}
+
+async function runAudit() {
+  const url = get('tb-audit-url').value.trim();
+  if (!url) return;
+  scan?.abort();
+  const controller = new AbortController();
+  scan = controller;
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]);
+  const submit = auditForm.querySelector('button');
+  const progress = get('tb-feed-events');
+  state.url = url;
+  state.audit = null;
+  state.selectedFinding = null;
+  state.contact = false;
+  state.email = '';
+  state.consent = false;
+  screen.replaceChildren();
+  status.textContent = '';
+  submit.disabled = true;
+  submit.textContent = 'Scanning…';
+  get('tb-audit-url').readOnly = true;
+  progress.replaceChildren();
+  get('tb-feed-count').textContent = '';
+  auditStatus.textContent = 'Connecting to your site…';
+  feed.hidden = false;
+  track('start');
+  try {
+    await readAuditStream(url, signal, (type, data) => {
+      if (scan !== controller) return;
+      if (type === 'progress') feedEvent(data);
+      if (type === 'report') {
+        state.audit = data;
+        state.audit.pending ||= {};
+        track('complete');
+        feed.hidden = true;
+        get('tb-audit-url').readOnly = false;
+        submit.disabled = false;
+        submit.textContent = 'Scan website';
+        showAuditReport();
+      } else if (type === 'snapshot' && state.audit) {
+        state.audit.overview.snapshot = data;
+        state.audit.pending.snapshot = false;
+        get('tb-audit-snapshot').innerHTML = snapshotContents(state.audit);
+      } else if (type === 'narrative' && state.audit) {
+        state.audit.narrative = data;
+        state.audit.pending.narrative = false;
+        get('tb-narrative-content').innerHTML = narrativeContents(state.audit);
+        const preview = screen.querySelector('.tb-handoff pre');
+        if (preview) preview.textContent = summary(true);
+      }
+    });
+    if (scan === controller && !state.audit) throw Error('No scan report was received. Please try again.');
+  } catch (error) {
+    if (scan === controller && !state.audit) {
+      status.textContent = controller.signal.aborted ? 'Scan canceled.'
+        : signal.aborted ? 'The scan timed out. Try again or check a different address.' : error.message;
+    }
+  } finally {
+    if (scan === controller) {
+      feed.hidden = true;
+      submit.disabled = false;
+      submit.textContent = 'Scan website';
+      get('tb-audit-url').readOnly = false;
+      if (state.audit?.pending) settleAuditExtras(state.audit.pending);
+      scan = null;
+    }
+  }
+}
+
+if (auditForm) {
+  state.tool = 'audit';
+  get('tb-audit-url').value = readTransferredWebsite();
+  auditForm.querySelector('button').disabled = false;
+  auditForm.addEventListener('submit', event => {
+    event.preventDefault();
+    runAudit();
+  });
+  get('tb-cancel-scan').addEventListener('click', () => {
+    scan?.abort();
+    get('tb-audit-url').focus();
+  });
+} else {
+  state.url = readTransferredWebsite();
+  const launch = get('tb-choices').querySelector('[data-start="plan"]');
+  launch.disabled = false;
+  launch.addEventListener('click', () => choose('plan'));
+  get('tb-home').addEventListener('click', () => choose(''));
+  if (location.hash === '#plan') choose('plan');
+}
+
 screen.addEventListener('input', event => {
   const {name, value, checked, type} = event.target;
   if (!(name in state)) return;
@@ -462,19 +659,16 @@ screen.addEventListener('input', event => {
 });
 screen.addEventListener('click', event => {
   if (event.target.closest('[data-outbound]')) track('outbound_click');
+  if (event.target.closest('[data-transfer-website]') && state.url) linkWebsiteToOtherTool(state.url);
   const action = event.target.closest('[data-action]')?.dataset.action;
   if (action === 'back') {
     state.step--;
     state.contact = false;
     render();
-  } else if (action === 'switch') {
-    choose(state.tool === 'audit' ? 'plan' : 'audit');
-  } else if (action?.startsWith('explain-')) {
-    const finding = get('tb-finding-' + action.slice(8));
-    finding.open = true;
-    finding.querySelector('summary').focus();
-  } else if (action?.startsWith('category-')) {
-    get('tb-category-' + action.slice(9)).querySelector('h4').focus();
+  } else if (action?.startsWith('filter-')) {
+    filterAuditChecks(action.slice(7));
+  } else if (action?.startsWith('check-')) {
+    revealAuditCheck(action.slice(6));
   } else if (action === 'contact' || action?.startsWith('discuss-')) {
     track('contact_click');
     state.selectedFinding = action.startsWith('discuss-') ? action.slice(8) : null;
@@ -488,7 +682,7 @@ screen.addEventListener('click', event => {
     screen.querySelector('[name=email]').focus();
   } else if (action === 'print') {
     track('print');
-    const findings = [...screen.querySelectorAll('.tb-diagnostic-finding:not([open])')];
+    const findings = [...screen.querySelectorAll('.tb-check-group:not([open]), .tb-check:not([open])')];
     for (const finding of findings) finding.open = true;
     try { window.print(); }
     finally { for (const finding of findings) finding.open = false; }
@@ -507,7 +701,6 @@ screen.addEventListener('click', event => {
 screen.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target;
-  if (form.dataset.form === 'audit') return runAudit(form);
   if (form.dataset.form === 'plan') {
     state.step++;
     if (state.step === 2) track('complete');
