@@ -83,7 +83,10 @@ test('sends both starting points through the same endpoint, with phone-only and 
   const audit = {
     starting_path: 'existing_website', name: 'Owner', phone: '', email: 'owner@example.org', note: '',
     scanned_url: 'https://example.org/', detected_platform: 'wordpress',
-    selected_fixes: [{id: 'primary_cta', title: 'Make booking easier', phase: 'Phase 1'}],
+    selected_fixes: [{id: 'conversion', title: 'Make booking easier', phase: 'Phase 1'}],
+    under_the_hood: {checked_url: 'https://example.org/', is_think_built: true, checks: [
+      {id: 'conversion', title: 'Contact & booking actions', status: 'attention', detail: 'A booking link returned an error.'},
+    ]},
     estimate: {status: 'custom_quote', currency: 'USD', build_min: null, monthly_min: null, items_to_scope: ['Make booking easier']},
   };
   assert.equal((await submit('plan', plan, false)).statusCode, 400);

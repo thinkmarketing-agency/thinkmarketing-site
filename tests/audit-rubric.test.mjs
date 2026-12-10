@@ -67,7 +67,7 @@ test('X-Ray submits screenshot evidence with a strict schema and falls back on u
   assert.equal(fallback.platform_insight.display_name, 'WordPress');
   assert.equal(fallback.platform_insight.recommended_path, 'conversion_and_ai_upgrade');
   const assessment = {
-    ...fallback, business_name: 'Fixture business', clarity_score: 6.5,
+    ...fallback, business_name: 'Fixture business',
     platform_insight: {...fallback.platform_insight, recommended_path: 'full_modern_rebuild'},
   };
   const desktop = {status: 'captured', jpeg: '/9j/2Q=='};
@@ -79,15 +79,16 @@ test('X-Ray submits screenshot evidence with a strict schema and falls back on u
       assert.equal(body.text.format.strict, true);
       assert.match(body.instructions, /"detected_platform":"wordpress","has_page_builder":true/);
       assert.equal(body.store, false);
+      assert.deepEqual(JSON.parse(body.input[0].content[0].text).under_the_hood, report.foundations);
       assert.deepEqual(body.input[0].content.filter(item => item.type === 'input_image'),
         [{type: 'input_image', image_url: 'data:image/jpeg;base64,' + desktop.jpeg, detail: 'low'}]);
-      return Response.json({status: 'completed', output: [{content: [{type: 'output_text', text: JSON.stringify(result)}]}]});
+      return Response.json({status: 'completed', output: [{content: [{type: 'output_text', text: JSON.stringify(Object.fromEntries(body.text.format.schema.required.map(key => [key, result[key]])))}]}]});
     },
   });
   assert.deepEqual(await summarizeXray(report, rubric, options(assessment)), assessment);
   assert.deepEqual(await summarizeXray(report, rubric, options({
-    ...assessment, visual_pins: assessment.visual_pins.map(pin => ({...pin, recommended_fix_id: 'navigation'})),
-  })), fallback);
+    ...assessment, clarity_score: 1, visual_pins: [],
+  })), assessment);
   assert.deepEqual(await summarizeXray(report, rubric, options({
     ...assessment, platform_insight: {...assessment.platform_insight, detected_platform: 'wix'},
   })), fallback);
@@ -124,9 +125,12 @@ test('uses homepage evidence to write a concrete hero without OpenAI and repair 
     upgraded_subheadline: 'Describe what customers can expect when they reach out.',
     upgraded_cta_text: 'Request [Service]',
   }, ai_search_simulation: {...fallback.ai_search_simulation, query_example: 'Who offers [main service]?'}};
-  const result = await summarizeXray(report, rubric, {key: 'fixture', fetchModel: async () =>
-    Response.json({status: 'completed', output: [{content: [{type: 'output_text', text: JSON.stringify(invalid)}]}]})});
-  assert.equal(result.clarity_score, 6.5);
+  const result = await summarizeXray(report, rubric, {key: 'fixture', fetchModel: async (_url, request) => {
+    const keys = JSON.parse(request.body).text.format.schema.required;
+    return Response.json({status: 'completed', output: [{content: [{type: 'output_text',
+      text: JSON.stringify(Object.fromEntries(keys.map(key => [key, invalid[key]])))}]}]});
+  }});
+  assert.equal(result.clarity_score, fallback.clarity_score);
   assert.deepEqual(result.hero_rewrite, fallback.hero_rewrite);
   assert.equal(result.ai_search_simulation.query_example, fallback.ai_search_simulation.query_example);
 });
@@ -150,4 +154,52 @@ test('classifies homepage platform signatures and only marks WordPress page buil
   for (const [detected_platform, has_page_builder, text, headers] of cases) {
     assert.deepEqual(detectPlatform({text, headers}), {detected_platform, has_page_builder}, text);
   }
+});
+
+test('foundations use homepage evidence for tags, typed schema, crawler access and contact paths', async () => {
+  const base = 'https://foundation.example.invalid';
+  const scan = (blocked = false) => auditSite(base + '/', AbortSignal.timeout(3500), async address => {
+    const path = new URL(address).pathname;
+    const pages = {
+      '/': ['text/html', '<meta name="generator" content="Think Marketing Site">' +
+        '<title>Juniper Plumbing in Bend</title><meta name="description" content="Plumbing repairs for Bend homeowners.">' +
+        '<link rel="canonical" href="' + (blocked ? '/other/' : '/') + '">' +
+        '<script src="https://www.googletagmanager.com/gtag/js?id=G-EXAMPLE1"></script>' +
+        '<script type="application/ld+json">{"@graph":[{"@type":["LocalBusiness","Organization"],"makesOffer":{"@type":"Service"}},{"@type":"FAQPage"}]}</script>' +
+        (blocked ? '<script type="application/ld+json">{malformed}</script>' : '') +
+        '<main><h1>Plumbing services in Bend</h1><button type="button">Request a quote</button>' +
+        (blocked ? '<a href="/booking/">Book a visit</a>' : '<a href="tel:+15415550100">Call us</a>') + '</main>'],
+      '/robots.txt': ['text/plain', 'User-agent: *\nAllow: /\nSitemap: ' + base + '/sitemap.xml' +
+        (blocked ? '\nUser-agent: OAI-SearchBot\nDisallow: /\nUser-agent: GPTBot\nDisallow: /' : '')],
+      '/sitemap.xml': ['application/xml', '<urlset><url><loc>' + base + '/</loc></url></urlset>'],
+    };
+    const [type, markup] = pages[path] || ['text/html', ''];
+    return {url: address, status: pages[path] ? 200 : 404, headers: {
+      'content-type': type, ...(blocked && path === '/' ? {'x-robots-tag': 'googlebot: noindex'} : {}),
+    }, text: markup};
+  }, {includeInventory: true});
+  const good = await scan();
+  assert.equal(good.foundations.checked_url, base + '/');
+  assert.equal(good.foundations.is_think_built, true);
+  assert.equal(good.foundations.ga4_or_tag, true);
+  assert.deepEqual(good.foundations.json_ld_types.toSorted(), ['FAQPage', 'LocalBusiness', 'Organization', 'Service']);
+  assert.equal(good.foundations.sitemap_referenced, true);
+  assert.equal(good.foundations.sitemap_found, true);
+  assert.deepEqual(good.foundations.ai_bot_blocks, []);
+  assert.deepEqual(good.foundations.cta_signals.toSorted(), ['call', 'quote']);
+  assert(good.foundations.checks.every(check => check.status === 'found' && !check.fix));
+  const goodXray = await summarizeXray(good, auditRubric(good));
+  assert.deepEqual(goodXray.ai_search_simulation.missing_signals, []);
+  assert(goodXray.visual_pins.every(pin => pin.actionable === false));
+
+  const restricted = await scan(true);
+  assert.deepEqual(restricted.foundations.ai_bot_blocks, ['OAI-SearchBot', 'GPTBot']);
+  assert.equal(restricted.foundations.has_noindex, true);
+  assert.equal(restricted.foundations.canonical_status, 'review');
+  assert.equal(restricted.foundations.failed_cta_count, 1);
+  assert.deepEqual(restricted.foundations.checks.map(check => check.status), ['found', 'attention', 'attention', 'attention']);
+  const restrictedXray = await summarizeXray(restricted, auditRubric(restricted));
+  assert(restrictedXray.clarity_score < goodXray.clarity_score);
+  assert.equal(restrictedXray.ai_search_simulation.current_ai_confidence, 'low');
+  assert(!restrictedXray.ai_search_simulation.missing_signals.includes('Machine-readable business details'));
 });

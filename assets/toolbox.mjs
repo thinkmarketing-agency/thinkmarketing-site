@@ -1,5 +1,5 @@
 import {plainXrayCopy} from './toolbox-xray-copy.mjs';
-import {formatRoadmap, mountXray} from './toolbox-xray.mjs';
+import {formatRoadmap, foundationStatusLabels, mountXray} from './toolbox-xray.mjs';
 import {capabilityOptions, goalOptions, pageOptions, quoteBlueprint} from './toolbox-blueprint.mjs';
 
 const get = id => document.getElementById(id);
@@ -446,6 +446,9 @@ function briefPreview(brief) {
     <h4>Starting estimate</h4><p>${escape(formatStartingEstimate(costs))}</p>
     ${brief.rebuild_option ? `<p><strong>Optional Essential rebuild</strong> · ${escape(formatStartingEstimate(brief.rebuild_option))}</p>` : ''}
     ${costs.items_to_scope.length ? `<p class="tb-muted">Jacob will quote the items that need a closer look.</p>` : ''}
+    ${brief.under_the_hood ? `<details><summary>Under-the-Hood X-Ray</summary><ul>
+      ${brief.under_the_hood.checks.map(check => `<li><strong>${escape(check.title)} · ${foundationStatusLabels[check.status]}</strong><br>${escape(check.detail)}</li>`).join('')}
+    </ul></details>` : ''}
     ${brief.hero_rewrite ? `<details><summary>Proposed homepage copy</summary>
       <p><strong>${escape(brief.hero_rewrite.upgraded_headline)}</strong><br>${escape(brief.hero_rewrite.upgraded_subheadline)}</p>
       <p>Button · ${escape(brief.hero_rewrite.upgraded_cta_text)}</p>

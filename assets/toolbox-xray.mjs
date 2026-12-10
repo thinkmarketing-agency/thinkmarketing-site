@@ -14,6 +14,7 @@ const pathLabels = {
   full_modern_rebuild: 'Explore a rebuild',
   conversion_and_ai_upgrade: 'Improve your existing site',
 };
+export const foundationStatusLabels = {found: 'Found', missing: 'Missing', attention: 'Needs Attention'};
 const impacts = {critical: 'High Impact', warning: 'Quick Win', opportunity: 'Opportunity'};
 const zoneNames = {navigation: 'Navigation', hero_headline: 'Main offer', primary_cta: 'Next step', trust_proof: 'Customer proof', below_fold: 'Further down'};
 const imageReady = image => image?.status === 'captured' && /^[a-z0-9+/]+=*$/i.test(image.jpeg);
@@ -43,10 +44,18 @@ export function mountXray(root, report, {escape: e, priced, money}) {
   const rebuild = platform?.detected_platform === 'wordpress' && platform.recommended_path === 'full_modern_rebuild';
   const essential = priced.get('essential');
   const formatPrice = price => `From ${money.format(price.setup)}${price.monthly ? ' + ' + money.format(price.monthly) + '/mo' : ' one-time'}`;
+  const foundations = report.foundations;
+  const checks = foundations?.checks || [];
+  const technicalFixes = checks.filter(check => check.fix);
+  const technicalIds = new Set(technicalFixes.map(check => check.id));
   const items = [
-    ...pins.map(pin => ({
+    ...pins.filter(pin => pin.actionable !== false && !technicalIds.has(pin.recommended_fix_id)).map(pin => ({
       id: pin.recommended_fix_id, title: pin.fix_title, impact: impacts[pin.severity], description: pin.customer_reaction,
       phase: ['trust_proof', 'below_fold'].includes(pin.zone) ? 1 : 0,
+    })),
+    ...technicalFixes.map(check => ({
+      id: check.id, title: check.fix, description: check.detail, impact: foundationStatusLabels[check.status],
+      phase: ['crawl', 'metadata'].includes(check.id) ? 1 : 0,
     })),
     ...addOns.filter(([id]) => priced.has(id)).map(([id, description, phase]) => ({
       id, description, phase, title: priced.get(id).name, impact: 'Optional add-on', price: priced.get(id),
@@ -65,7 +74,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       <p class="tb-x-verdict">${e(plainXrayCopy(xray.first_impression_verdict, 'See where customers may need a clearer next step.'))}</p>
     </div>
     <div class="tb-x-gauge" style="--score:${(xray.clarity_score ?? 0) * 10}%">
-      <div><strong>${scoreText(xray.clarity_score)}</strong><span>Clarity score</span></div>
+      <div><strong>${scoreText(xray.clarity_score)}</strong><span>Site readiness</span></div>
     </div>
     ${platform ? `<section class="tb-x-platform" aria-labelledby="tb-x-platform-title">
       <div class="tb-x-platform-label"><span>Platform &amp; Value Insight</span><span class="tb-x-pill">${e(plainXrayCopy(platform.display_name, 'Platform unconfirmed'))}</span></div>
@@ -95,6 +104,20 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       </section>
     </div>
   </div>
+  ${checks.length ? `<section class="tb-x-card tb-x-foundations" aria-labelledby="tb-x-foundations-title">
+    <h3 id="tb-x-foundations-title">Under-the-Hood X-Ray</h3>
+    <p class="tb-muted">What we found about measurement, search visibility, and how customers take action.
+      ${foundations.checked_url && foundations.checked_url !== scan.loadedUrl ? ` Checked ${e(foundations.checked_url)}.` : ''}</p>
+    ${foundations.is_think_built ? `<p class="tb-x-think-standard"><strong>Think Marketing build credit found.</strong>
+      ${checks.every(check => check.status === 'found')
+        ? 'This page shows all four foundations we look for: measurement, readable business details, search access, and a clear way to get in touch.'
+        : 'Our build standards cover measurement, readable business details, search access, and clear ways to get in touch. The checks below show where to look closer.'}</p>` : ''}
+    <div class="tb-x-foundation-grid">${checks.map(check => `<article class="tb-x-foundation">
+      <div><h4>${e(check.title)}</h4><span class="tb-x-pill tb-x-foundation-${check.status}">${foundationStatusLabels[check.status]}</span></div>
+      <p>${e(check.detail)}</p>
+      ${check.fix ? `<button class="tb-secondary" type="button" data-x-foundation-fix="${check.id}" aria-pressed="false">Add fix to roadmap</button>` : ''}
+    </article>`).join('')}</div>
+  </section>` : ''}
   <section class="tb-x-card tb-x-roadmap" aria-labelledby="tb-x-roadmap-title">
     <h3 id="tb-x-roadmap-title">Build your roadmap</h3>
     <div class="tb-x-road-grid">
@@ -201,20 +224,27 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     const checked = selected.has(pin.recommended_fix_id);
     const details = `<p class="tb-x-kicker">Customer reaction · ${zoneNames[pin.zone]}</p>
       <h3>${e(pin.pin_label)}</h3><blockquote>${e(pin.customer_reaction)}</blockquote>
-      <p class="tb-x-fix-title">${e(pin.fix_title)}</p>
+      ${pin.actionable === false ? '' : `<p class="tb-x-fix-title">${e(pin.fix_title)}</p>
       <button class="tb-button" type="button" data-x-add aria-pressed="${checked}">
         ${checked ? '✓ Added · Remove fix' : 'Add Fix to My Roadmap (+)'}
-      </button>`;
+      </button>`}`;
     slot('inspector').innerHTML = details;
     reaction.innerHTML = '<button type="button" class="tb-x-popover-close tb-secondary" data-x-dismiss aria-label="Close customer reaction">×</button>' + details;
   }
 
   function updateScope() {
     const chosen = selectedItems();
-    const fixes = pins.filter(pin => selected.has(pin.recommended_fix_id)).length;
-    const progress = fixes / pins.length;
-    const upgraded = progress === 1;
-    const level = upgraded ? 'high' : fixes > 0 && search.current_ai_confidence === 'low' ? 'medium' : search.current_ai_confidence;
+    const fixes = items.filter(item => !item.price);
+    const applied = fixes.filter(item => selected.has(item.id)).length;
+    const progress = fixes.length ? applied / fixes.length : 0;
+    const aiFixes = technicalFixes.filter(check => ['crawl', 'metadata'].includes(check.id));
+    const upgraded = aiFixes.length > 0 && aiFixes.every(check => selected.has(check.id));
+    const level = upgraded ? 'high' : search.current_ai_confidence;
+    for (const toggle of root.querySelectorAll('[data-x-foundation-fix]')) {
+      const checked = selected.has(toggle.dataset.xFoundationFix);
+      toggle.setAttribute('aria-pressed', String(checked));
+      toggle.textContent = checked ? 'Added · Remove fix' : 'Add fix to roadmap';
+    }
     const label = level[0].toUpperCase() + level.slice(1) + ' Confidence';
     const confidence = slot('confidence');
     confidence.dataset.level = level;
@@ -224,13 +254,13 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     if (answer.dataset.state !== answerState) {
       answer.dataset.state = answerState;
       answer.innerHTML = `<blockquote class="tb-x-snippet">${e(upgraded ? search.upgraded_ai_snippet : search.current_ai_snippet)}</blockquote>
-        ${upgraded ? '' : `<ul class="tb-x-signals" aria-label="Missing signals">${search.missing_signals.map(signal => `<li>${e(signal)}</li>`).join('')}</ul>`}`;
+        ${upgraded || !search.missing_signals.length ? '' : `<ul class="tb-x-signals" aria-label="Missing signals">${search.missing_signals.map(signal => `<li>${e(signal)}</li>`).join('')}</ul>`}`;
     }
     const projected = xray.clarity_score === null ? null : xray.clarity_score + (10 - xray.clarity_score) * progress * .75;
     slot('projection').innerHTML = `<div class="tb-x-projection">
-      <span>Projected clarity</span><strong>${scoreText(projected)}</strong></div>
-      ${projected === null ? '' : `<div class="tb-x-meter" role="meter" aria-label="Projected clarity" aria-valuemin="0" aria-valuemax="10" aria-valuenow="${projected.toFixed(1)}"><i style="width:${projected * 10}%"></i></div>`}
-      <p class="tb-muted">Simulated AI readiness · ${label} · ${fixes} of ${pins.length} suggested fixes</p>`;
+      <span>Projected readiness</span><strong>${scoreText(projected)}</strong></div>
+      ${projected === null ? '' : `<div class="tb-x-meter" role="meter" aria-label="Projected readiness" aria-valuemin="0" aria-valuemax="10" aria-valuenow="${projected.toFixed(1)}"><i style="width:${projected * 10}%"></i></div>`}
+      <p class="tb-muted">Simulated AI readiness · ${label} · ${applied} of ${fixes.length} suggested fixes</p>`;
     const pricedItems = chosen.filter(item => item.price);
     const setup = pricedItems.reduce((sum, item) => sum + item.price.setup, 0);
     const monthly = pricedItems.reduce((sum, item) => sum + item.price.monthly, 0);
@@ -239,7 +269,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       return `<h5>${phase}</h5>${group.length ? `<ul>${group.map(item => `<li>${e(item.title)}</li>`).join('')}</ul>`
         : '<p class="tb-muted">No fixes added yet</p>'}`;
     }).join('') + (pricedItems.length ? `<p class="tb-x-cost"><strong>Add-ons from ${money.format(setup)} one-time${monthly ? ' + ' + money.format(monthly) + '/mo' : ''}</strong></p>` : '') +
-      (chosen.some(item => !item.price) ? '<p class="tb-muted">Homepage fixes are quoted after a scope review.</p>' : '');
+      (chosen.some(item => !item.price) ? '<p class="tb-muted">Selected fixes are quoted after a scope review.</p>' : '');
   }
 
   function selectFix(id, checked) {
@@ -265,13 +295,16 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       dismissReaction();
       upgrade = button.dataset.xVersion === 'upgrade';
       visual();
+    } else if (button.dataset.xFoundationFix) {
+      const id = button.dataset.xFoundationFix;
+      selectFix(id, !selected.has(id));
     } else if (button.hasAttribute('data-x-pin')) {
       active = Number(button.dataset.xPin);
       markPins();
       inspector();
       if (mobileReaction()) {
         if (!reaction.matches(':popover-open')) reaction.showPopover({source: button});
-        reaction.querySelector('[data-x-add]').focus({preventScroll: true});
+        (reaction.querySelector('[data-x-add]') || reaction.querySelector('[data-x-dismiss]')).focus({preventScroll: true});
       }
     } else if (button.hasAttribute('data-x-dismiss')) {
       dismissReaction();
@@ -308,6 +341,11 @@ export function mountXray(root, report, {escape: e, priced, money}) {
         ...(item.price ? {starting_price: formatPrice(item.price)} : {}),
       })),
       hero_rewrite: hero,
+      ...(checks.length ? {under_the_hood: {
+        is_think_built: foundations.is_think_built,
+        checked_url: foundations.checked_url,
+        checks: checks.map(({id, title, status, detail}) => ({id, title, status, detail})),
+      }} : {}),
     }),
   };
 }
@@ -322,6 +360,12 @@ export function formatRoadmap(brief) {
       return [phase, ...fixes.map(fix => '- ' + fix.title + (fix.starting_price ? ' · ' + fix.starting_price : '')),
         ...(fixes.length ? [] : ['No fixes selected'])];
     }),
+    ...(brief.under_the_hood ? [
+      'Under-the-Hood X-Ray',
+      ...(brief.under_the_hood.checked_url ? ['Checked page · ' + brief.under_the_hood.checked_url] : []),
+      ...(brief.under_the_hood.is_think_built ? ['Think Marketing build credit found'] : []),
+      ...brief.under_the_hood.checks.map(check => `${check.title} · ${foundationStatusLabels[check.status]} · ${check.detail}`),
+    ] : []),
     'Proposed homepage hero', brief.hero_rewrite.upgraded_headline, brief.hero_rewrite.upgraded_subheadline,
     'Button · ' + brief.hero_rewrite.upgraded_cta_text,
     ...(brief.note ? ['Your note · ' + brief.note] : []),

@@ -22,7 +22,7 @@ export function readAuditPage(page, metadata) {
   for (const {href, url, text, visibleText} of links) {
     const phone = href.match(/^tel:([+\d(). -]+)/i)?.[1];
     if (phone) phones.add(phone.replace(/[^\d+]/g, ''));
-    const kind = phone ? 'call' : /^mailto:/i.test(href) ? 'email' : actionTypes.find(([, re]) => re.test(text))?.[0];
+    const kind = phone ? 'call' : /^mailto:/i.test(href) ? 'email' : actionTypes.find(([, re]) => re.test(text))?.[0] || actionTypes.find(([, re]) => re.test(url?.pathname || ''))?.[0];
     if (!kind || (!url && !['call', 'email'].includes(kind))) continue;
     const destination = url ? publicLink(url) : phone ? 'tel:' + phone : 'Email link';
     const placement = url ? (url.origin === origin ? 'same-site link' : 'external link') : 'contact link';

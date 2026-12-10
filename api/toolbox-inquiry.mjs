@@ -6,7 +6,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const validPhone = phone => text(phone, 50) && /^[+0-9(). -]+$/.test(phone) && phone.replace(/\D/g, '').length >= 7;
 const validAddress = address => text(address, 512) && URL.canParse(address) && ['http:', 'https:'].includes(new URL(address).protocol);
 const validPlatform = platform => typeof platform === 'string' && Object.hasOwn(platformNames, platform);
-const validFixes = fixes => Array.isArray(fixes) && fixes.length <= 7 && fixes.every(fix => fix && text(fix.id, 50) &&
+const validFixes = fixes => Array.isArray(fixes) && fixes.length <= 12 && fixes.every(fix => fix && text(fix.id, 50) &&
   text(fix.title, 320) && text(fix.phase, 100) && (fix.starting_price === undefined || text(fix.starting_price, 100)));
 const validHero = hero => hero && ['current_headline_summary', 'upgraded_headline', 'upgraded_subheadline', 'upgraded_cta_text']
   .every(key => text(hero[key], 320));
@@ -30,6 +30,14 @@ function validEstimate(estimate) {
     numbers.every(value => Number.isSafeInteger(value) && value >= 0);
 }
 
+function validFoundations(foundation) {
+  return foundation && typeof foundation.is_think_built === 'boolean' &&
+    (foundation.checked_url === undefined || validAddress(foundation.checked_url)) &&
+    Array.isArray(foundation.checks) && foundation.checks.length <= 4 && foundation.checks.every(check =>
+      check && ['tracking', 'metadata', 'crawl', 'conversion'].includes(check.id) &&
+      ['found', 'missing', 'attention'].includes(check.status) && text(check.title, 100) && text(check.detail, 1000));
+}
+
 function validBrief(brief, tool, email) {
   if (!brief || Array.isArray(brief) || !text(brief.name, 100) || !brief.name.trim() ||
       !text(brief.note, 1000) || !text(brief.phone, 50) || brief.phone && !validPhone(brief.phone) ||
@@ -38,6 +46,7 @@ function validBrief(brief, tool, email) {
   if (tool === 'audit') {
     return brief.starting_path === 'existing_website' && validAddress(brief.scanned_url) &&
       validPlatform(brief.detected_platform) && validFixes(brief.selected_fixes) &&
+      (brief.under_the_hood === undefined || validFoundations(brief.under_the_hood)) &&
       (brief.hero_rewrite === undefined || validHero(brief.hero_rewrite) && validScore(brief.clarity_score)) &&
       (brief.recommended_path === undefined || validPath(brief.recommended_path)) &&
       (brief.rebuild_option === undefined || brief.detected_platform === 'wordpress' &&

@@ -1,3 +1,4 @@
+import {inspectFoundations} from './audit-foundations.mjs';
 import {detectPlatform} from './audit-platform.mjs';
 import {buildInventory, selectInventoryPages, inventoryReport} from './audit-inventory.mjs';
 import {readAuditPage, summarizeAuditPages} from './audit-evidence.mjs';
@@ -171,9 +172,44 @@ export function inspectHtml(source, headers = {}) {
   const scriptText = scripts.map(([, attributes, body]) => attributes + '\n' + body).join('\n');
   const jsonLd = scripts.filter(([, attributes]) => attrs(attributes).type?.toLowerCase() === 'application/ld+json');
   let validJsonLd = 0;
+  const jsonLdTypes = new Set();
   for (const [, , body] of jsonLd) {
-    try { if (JSON.parse(body) && /^\s*[{[]/.test(body)) validJsonLd++; } catch {}
+    try {
+      const data = JSON.parse(body);
+      if (!data || typeof data !== 'object') continue;
+      validJsonLd++;
+      const stack = [data];
+      for (let seen = 0; stack.length && seen < 500 && jsonLdTypes.size < 24; seen++) {
+        const node = stack.pop();
+        for (const type of [node['@type']].flat()) {
+          if (typeof type === 'string' && /^[a-z][\w:/.#-]{0,99}$/i.test(type)) jsonLdTypes.add(type);
+        }
+        for (const value of Object.values(node)) {
+          if (value && typeof value === 'object') stack.push(value);
+        }
+      }
+    } catch { /* Malformed blocks remain visible in the parse count. */ }
   }
+  const thinkBuilt = meta.some(tag => /^generator$/i.test(tag.name) && /^\s*Think Marketing\b/i.test(tag.content || '')) ||
+    readLinks(markup, 'https://audit.invalid/').some(link =>
+      /^(?:www\.)?thinkmarketingbend\.com$/i.test(link.url?.hostname || '') &&
+      /\b(?:(?:website|site|built|designed|developed|powered|design|development).{0,45}think marketing|think marketing.{0,24}(?:website|web design))\b/i.test(link.visibleText + ' ' + link.text)) ||
+    [...markup.matchAll(/<footer\b[^>]*>([\s\S]*?)<\/footer>/gi)].some(([, footer]) =>
+      [...footer.matchAll(/<a\b[^>]*>[\s\S]*?<\/a\s*>/gi)].some(match =>
+        /\b(?:built|designed|developed|website|web design)\s+by\s*:?$/i.test(clean(footer.slice(Math.max(0, match.index - 180), match.index))) &&
+        readLinks(match[0], 'https://audit.invalid/').some(link => /^(?:www\.)?thinkmarketingbend\.com$/i.test(link.url?.hostname || '') &&
+          /think marketing/i.test(link.visibleText))));
+  const actionButtons = [...markup.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button\s*>|<input\b([^>]*)>/gi)].flatMap(([, buttonAttributes, body, inputAttributes]) => {
+    const attributes = buttonAttributes ?? inputAttributes;
+    const props = attrs(attributes);
+    if ('disabled' in props || /(?:^|\s)disabled(?:\s|$)/i.test(attributes) || props['aria-disabled'] === 'true' ||
+      inputAttributes !== undefined && !/^(?:button|submit)$/i.test(props.type || '')) return [];
+    const label = clean(props['aria-label'] || props.value || body);
+    const patterns = {call: /\b(?:call us|call now|call today)\b/i, booking: /\b(?:book|reserve|schedule)\b/i,
+      quote: /\b(?:quote|estimate)\b/i, contact: /\b(?:contact|get in touch|send inquiry)\b/i, ordering: /\b(?:order now|order online)\b/i};
+    const kind = Object.keys(patterns).find(key => patterns[key].test(label));
+    return kind ? [kind] : [];
+  });
   return {
     title: clean(markup.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1]),
     description: clean(meta.find(tag => /^description$/i.test(tag.name))?.content),
@@ -182,10 +218,11 @@ export function inspectHtml(source, headers = {}) {
     h1: h1.slice(0, 5), h1Count: h1.length,
     visibleCopySample: clean(markup.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1]),
     indexDirectives, xRobotsTag: clean(headers['x-robots-tag']),
-    jsonLd: {found: jsonLd.length, validJson: validJsonLd},
+    jsonLd: {found: jsonLd.length, validJson: validJsonLd}, jsonLdTypes: [...jsonLdTypes], thinkBuilt, actionButtons,
     verificationMeta: meta.some(tag => /^google-site-verification$/i.test(tag.name) && tag.content?.trim()),
     analytics: {
-      ga4Signal: /\bG-[A-Z0-9]{4,}\b/i.test(scriptText) && /gtag|googletagmanager|google-analytics/i.test(scriptText),
+      googleTag: /googletagmanager\.com\/gtag\/js\b|\bgtag\s*\(/i.test(scriptText),
+      ga4Signal: /\bgtag\s*\(\s*['"]config['"]\s*,\s*['"]G-[A-Z0-9]+/i.test(scriptText) || /\bG-[A-Z0-9]{4,}\b/i.test(scriptText) && /gtag|googletagmanager|google-analytics/i.test(scriptText),
       googleTagManager: /googletagmanager\.com\/(?:gtm\.js|ns\.html)\?[^"'\s]*id=GTM-|gtm\.start[\s\S]*?GTM-/i.test(html),
       otherSignals: ['plausible.io/js', 'cdn.usefathom.com', 'cloud.umami.is', 'matomo.js']
         .filter(marker => scriptText.toLowerCase().includes(marker)),
@@ -477,6 +514,11 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
     };
     result.inventory = inventoryReport(discovered, statuses, result.siteReview.pages, result.sitemap.status, origin);
     result.attemptedPages = attempted;
+    const inspectedHome = homepage || page;
+    const homeAddress = new URL(inspectedHome.url);
+    const homeEvidence = result.siteReview.pages.find(item => item.url === homeAddress.origin + homeAddress.pathname);
+    if (homeEvidence) result.foundations = inspectFoundations(inspectedHome === page ? result.page : inspectHtml(inspectedHome.text, inspectedHome.headers),
+      homeEvidence, readRobots(robots, robotsUrl, homeAddress), result.sitemap, homeAddress);
     const robotsSource = readableRobots(robots) ? robots.value.text : null;
     for (const evidence of result.siteReview.pages) {
       const source = [...pages.values()].find(candidate => candidate.url === evidence.url || new URL(candidate.url).pathname === new URL(evidence.url).pathname);

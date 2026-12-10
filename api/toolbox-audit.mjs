@@ -87,7 +87,7 @@ export function createAuditHandler({scan = auditSite, capture = captureHomepage,
       const pending = {snapshot: Boolean(overview.homepageUrl && captureKey), narrative: false};
       const summary = await summarize(report, rubric);
       const payload = {
-        ...report.platform, overview, rubric, narrative: summary, pending, xrayPending: Boolean(modelKey),
+        ...report.platform, foundations: report.foundations, overview, rubric, narrative: summary, pending, xrayPending: Boolean(modelKey),
         xray: await xray(report, rubric),
         inventory: report.inventory, pages: report.siteReview.pages, unavailable: report.siteReview.unavailable,
         duplicateTitles: report.siteReview.duplicateTitles, robots: report.robots, sitemap: report.sitemap,
