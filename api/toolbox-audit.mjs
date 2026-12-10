@@ -1,5 +1,6 @@
+import {detectPlatform} from '../server/audit-platform.mjs';
 import {auditRubric} from '../server/audit-rubric.mjs';
-import {summarizeAudit} from '../server/audit-summary.mjs';
+import {summarizeAudit, summarizeXray} from '../server/audit-summary.mjs';
 import {captureHomepage} from '../server/audit-snapshot.mjs';
 import {allow, sameOrigin, body, json} from '../server/jasper.mjs';
 import {auditSite} from '../server/site-audit.mjs';
@@ -14,7 +15,7 @@ function publicAddress(address) {
   return url.href;
 }
 
-export function createAuditHandler({scan = auditSite, capture = captureHomepage, summarize = summarizeAudit} = {}) {
+export function createAuditHandler({scan = auditSite, capture = captureHomepage, summarize = summarizeAudit, xray = summarizeXray} = {}) {
   return async function handler(req, res) {
     if (req.method !== 'POST') return json(res, 405, {error: 'Use POST.'});
     try {
@@ -70,7 +71,7 @@ export function createAuditHandler({scan = auditSite, capture = captureHomepage,
           overview: {requestedUrl: target, loadedUrl: publicAddress(report.inspectedUrl || target),
             httpStatus: report.httpStatus ?? null, homepageUrl: null, attempted: 1, inspected: 0, error: report.error},
           inventory: {discovered: 0, listedInSitemap: 0, qualifyingCount: 'at-least', listed: 0, groups: []},
-          pages: [], rubric, narrative: {type: 'scanner', observations: []}, checkedAt,
+          ...detectPlatform(), pages: [], rubric, xray: await xray({...report, overview: {loadedUrl: target}}, rubric), narrative: {type: 'scanner', observations: []}, checkedAt,
         };
         if (!streaming) return json(res, 200, partial);
         emit('report', partial);
@@ -83,26 +84,29 @@ export function createAuditHandler({scan = auditSite, capture = captureHomepage,
       if (overview.homepageUrl) overview.homepageUrl = publicAddress(overview.homepageUrl);
       const modelKey = process.env.OPENAI_API_KEY;
       const captureKey = process.env.SCREENSHOTONE_ACCESS_KEY;
-      const pending = {snapshot: Boolean(overview.homepageUrl && captureKey), narrative: Boolean(modelKey)};
+      const pending = {snapshot: Boolean(overview.homepageUrl && captureKey), narrative: false};
       const summary = await summarize(report, rubric);
       const payload = {
-        overview, rubric, narrative: summary, pending,
+        ...report.platform, overview, rubric, narrative: summary, pending, xrayPending: Boolean(modelKey),
+        xray: await xray(report, rubric),
         inventory: report.inventory, pages: report.siteReview.pages, unavailable: report.siteReview.unavailable,
         duplicateTitles: report.siteReview.duplicateTitles, robots: report.robots, sitemap: report.sitemap,
         crawl: report.grades.indexabilitySignals, checkedAt,
       };
       emit('report', payload);
-      const [snapshot, narrative] = await Promise.all([
-        pending.snapshot ? capture(overview.homepageUrl, captureKey, undefined, connection.signal)
-          .then(value => { emit('snapshot', value); return value; }) : null,
-        pending.narrative ? summarize(report, rubric, {key: modelKey, signal: connection.signal,
-          model: process.env.TOOLBOX_SUMMARY_MODEL || process.env.JASPER_MODEL})
-          .then(value => { emit('narrative', value); return value; }) : summary,
-      ]);
+      const [snapshot, mobileSnapshot] = pending.snapshot ? await Promise.all(
+        ['desktop', 'mobile'].map(device => capture(overview.homepageUrl, captureKey, undefined, connection.signal, device)
+          .then(value => { emit(device === 'mobile' ? 'mobile-snapshot' : 'snapshot', value); return value; })),
+      ) : [null, null];
+      const assessment = modelKey ? await xray(report, rubric, {
+        key: modelKey, model: process.env.TOOLBOX_XRAY_MODEL, desktop: snapshot, mobile: mobileSnapshot, signal: connection.signal,
+      }) : payload.xray;
       if (!open()) return;
       if (!streaming) return json(res, 200, {
-        ...payload, overview: {...overview, snapshot}, narrative, pending: {snapshot: false, narrative: false},
+        ...payload, overview: {...overview, snapshot, mobileSnapshot}, xray: assessment, xrayPending: false,
+        pending: {snapshot: false, narrative: false},
       });
+      if (modelKey) emit('xray', assessment);
       emit('done');
       return res.end();
     } catch {

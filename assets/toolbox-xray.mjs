@@ -1,0 +1,283 @@
+const phases = ['Phase 1 · Core Foundation', 'Phase 2 · Growth & AI Visibility'];
+const addOns = [
+  ['form', 'Give customers a guided way to explain what they need.', 0],
+  ['scheduling', 'Let customers book an available time online.', 0],
+  ['visibility_fixes', 'Improve how clearly your site answers the questions customers search for.', 1],
+];
+const positions = {
+  desktop: {navigation: [78, 14], hero_headline: [29, 37], primary_cta: [41, 64], trust_proof: [75, 80], below_fold: [52, 91]},
+  mobile: {navigation: [80, 11], hero_headline: [27, 34], primary_cta: [68, 56], trust_proof: [31, 76], below_fold: [51, 93]},
+};
+const pathLabels = {
+  full_modern_rebuild: 'Explore a rebuild',
+  conversion_and_ai_upgrade: 'Improve your existing site',
+};
+const impacts = {critical: 'High Impact', warning: 'Quick Win', opportunity: 'Opportunity'};
+const zoneNames = {navigation: 'Navigation', hero_headline: 'Main offer', primary_cta: 'Next step', trust_proof: 'Customer proof', below_fold: 'Further down'};
+const imageReady = image => image?.status === 'captured' && /^[a-z0-9+/]+=*$/i.test(image.jpeg);
+const scoreText = score => score === null ? 'Unscored' : Number(score.toFixed(1)) + ' / 10';
+
+export function mountXray(root, report, {escape: e, priced, money}) {
+  const xray = report.xray;
+  const selected = new Set();
+  const scan = report.overview;
+  const {visual_pins: pins, hero_rewrite: hero, ai_search_simulation: search, platform_insight: platform} = xray;
+  const rebuild = platform?.detected_platform === 'wordpress' && platform.recommended_path === 'full_modern_rebuild';
+  const essential = priced.get('essential');
+  const formatPrice = price => `From ${money.format(price.setup)}${price.monthly ? ' + ' + money.format(price.monthly) + '/mo' : ' one-time'}`;
+  const items = [
+    ...pins.map(pin => ({
+      id: pin.recommended_fix_id, title: pin.fix_title, impact: impacts[pin.severity], description: pin.customer_reaction,
+      phase: ['trust_proof', 'below_fold'].includes(pin.zone) ? 1 : 0,
+    })),
+    ...addOns.filter(([id]) => priced.has(id)).map(([id, description, phase]) => ({
+      id, description, phase, title: priced.get(id).name, impact: 'Optional add-on', price: priced.get(id),
+    })),
+  ];
+  let active = 0;
+  let device = matchMedia('(max-width: 600px)').matches ? 'mobile' : 'desktop';
+  let upgrade = false;
+  const slot = name => root.querySelector('[data-x-slot="' + name + '"]');
+  const selectedItems = () => items.filter(item => selected.has(item.id));
+
+  root.innerHTML = `<header class="tb-x-head">
+    <div><p class="tb-x-kicker">Site X-Ray</p><h2 id="tb-x-title" tabindex="-1">${e(xray.business_name)}</h2>
+      <a class="tb-x-url" href="${e(scan.loadedUrl)}" target="_blank" rel="noopener noreferrer">${e(scan.loadedUrl)}</a>
+      <p class="tb-x-verdict">${e(xray.first_impression_verdict)}</p>
+    </div>
+    <div class="tb-x-gauge" style="--score:${(xray.clarity_score ?? 0) * 10}%">
+      <div><strong>${scoreText(xray.clarity_score)}</strong><span>Clarity score</span></div>
+    </div>
+    ${platform ? `<section class="tb-x-platform" aria-labelledby="tb-x-platform-title">
+      <div class="tb-x-platform-label"><span>Platform &amp; Value Insight</span><span class="tb-x-pill">${e(platform.display_name)}</span></div>
+      <h3 id="tb-x-platform-title">${e(platform.headline)}</h3>
+      <p>${e(platform.owner_takeaway)}</p>
+      <strong>${e(pathLabels[platform.recommended_path])}</strong>
+    </section>` : ''}
+  </header>
+  <div class="tb-x-grid">
+    <section class="tb-x-card tb-x-visual" aria-labelledby="tb-x-visual-title">
+      <div class="tb-x-section-head"><h3 id="tb-x-visual-title">See what customers see</h3>
+      <div class="tb-x-switch" role="group" aria-label="Screen size">
+        <button type="button" data-x-device="desktop">Desktop</button><button type="button" data-x-device="mobile">Mobile</button>
+      </div></div>
+      <div class="tb-x-switch" role="group" aria-label="Homepage version">
+        <button type="button" data-x-version="current">Current Site</button><button type="button" data-x-version="upgrade">Think Marketing Upgrade</button>
+      </div>
+      <div data-x-slot="visual"></div>
+    </section>
+    <div class="tb-x-sidebar">
+      <section class="tb-x-card" id="tb-x-inspector" data-x-slot="inspector" aria-label="Customer reaction"></section>
+      <section class="tb-x-card tb-x-ai" aria-labelledby="tb-x-ai-title">
+        <div class="tb-x-section-head"><h3 id="tb-x-ai-title">AI Search Readiness</h3><span class="tb-x-pill" data-x-slot="confidence"></span></div>
+        <p class="tb-x-query">${e(search.query_example)}</p>
+        <div data-x-slot="answer" aria-live="polite"></div>
+        <p class="tb-muted">Simulated answer based on this site and your selected fixes.</p>
+      </section>
+    </div>
+  </div>
+  <section class="tb-x-card tb-x-roadmap" aria-labelledby="tb-x-roadmap-title">
+    <h3 id="tb-x-roadmap-title">Build your roadmap</h3>
+    <div class="tb-x-road-grid">
+      <div class="tb-x-fixes">${items.map(item => `<label class="tb-x-fix">
+        <span><strong>${e(item.title)}</strong><span class="tb-x-pill">${item.impact}</span>
+        <small>${e(item.description)}</small>${item.price ? `<small>${formatPrice(item.price)}</small>` : ''}</span>
+        <input type="checkbox" role="switch" aria-label="${e(item.title)}" data-x-fix="${item.id}">
+      </label>`).join('')}</div>
+      <aside class="tb-x-scope">
+        <h4>Live scope summary</h4>
+        ${rebuild && essential ? `<div class="tb-x-rebuild">
+          <h5>Phase 1 option · Rebuild on Essential</h5>
+          <p>A simpler build can cut the number of extras you have to maintain. Compare your current costs with a one-time build and month-to-month hosting.</p>
+          <p><strong>From ${money.format(essential.setup)} to build + ${money.format(essential.monthly)}/month for hosting</strong></p>
+          <p class="tb-muted">Up to five pages. Moving your existing site and any extras are scoped separately.</p>
+          <a href="/websites/" data-outbound>See Essential website pricing</a>
+        </div>` : ''}
+        <div data-x-slot="projection"></div><div data-x-slot="scope" aria-live="polite"></div>
+      </aside>
+    </div>
+    <section class="tb-x-transition" aria-labelledby="tb-x-transition-title">
+      <h4 id="tb-x-transition-title">Switching to a new site</h4>
+      <div class="tb-x-transition-grid">
+        <div>
+          <h5>What stays</h5>
+          <p>Your brand, contact details, and the story behind your business carry forward.</p>
+        </div>
+        <div>
+          <h5>What gets clearer</h5>
+          <p>What you offer, how customers can reach or book you, and how search tools and AI describe your business.</p>
+        </div>
+      </div>
+      <p class="tb-x-transition-note">Your current site can stay live while we build the new one. You review it first, then we agree on when to switch. Send your roadmap to Jacob to confirm what needs to move and what your starting costs would be.</p>
+    </section>
+  </section>`;
+
+  const markPressed = (selector, value) => root.querySelectorAll(selector).forEach(button =>
+    button.setAttribute('aria-pressed', String(button.getAttribute(selector.slice(1, -1)) === value)));
+
+  function visual() {
+    const mobile = device === 'mobile';
+    const snapshot = mobile ? scan.mobileSnapshot : scan.snapshot;
+    const captured = imageReady(snapshot);
+    const homepage = report.pages.find(page => page.url === scan.homepageUrl);
+    const pending = mobile ? report.mobileSnapshotPending : report.pending?.snapshot;
+    const size = mobile ? 'width="390" height="844"' : 'width="960" height="570"';
+    const body = upgrade ? `<div class="tb-x-hero-preview">
+      <span>${e(xray.business_name)}</span><strong>${e(hero.upgraded_headline)}</strong>
+      <p>${e(hero.upgraded_subheadline)}</p><b>${e(hero.upgraded_cta_text)}</b>
+    </div>` : captured ? `<img src="data:image/jpeg;base64,${snapshot.jpeg}" alt="${device} homepage capture" ${size}>` :
+      `<div class="tb-x-wire"><span>${pending ? 'Capturing homepage…' : 'Homepage wireframe'}</span>
+        <strong>${e(homepage?.content?.headline || hero.current_headline_summary)}</strong>
+        ${homepage?.content?.intro ? `<p>${e(homepage.content.intro.slice(0, 140))}</p>` : ''}
+        <i aria-hidden="true"></i><i aria-hidden="true"></i>
+      </div>`;
+    markPressed('[data-x-device]', device);
+    markPressed('[data-x-version]', upgrade ? 'upgrade' : 'current');
+    const pinButton = (pin, index) => {
+      const [x, y] = positions[device][pin.zone];
+      return `<button type="button" class="tb-x-pin tb-x-${pin.severity}" data-x-pin="${index}"
+        style="--x:${x}%;--y:${y}%" aria-label="${e(pin.pin_label)}" aria-controls="tb-x-inspector" aria-pressed="${index === active}">${index + 1}</button>`;
+    };
+    const below = pins.findIndex(pin => pin.zone === 'below_fold');
+    slot('visual').innerHTML = `<div class="tb-x-frame tb-x-${device}">
+      <div class="tb-x-browser"><i aria-hidden="true"></i>${e(new URL(scan.homepageUrl || scan.loadedUrl).hostname)}</div>
+      <div class="tb-x-viewport">${body}
+        ${upgrade ? '' : pins.map((pin, index) => mobile && index === below ? '' : pinButton(pin, index)).join('')}
+      </div>
+      ${mobile && !upgrade ? '<div class="tb-x-fold">Above the fold · Visible before scrolling</div>' : ''}
+      ${mobile && !upgrade && below >= 0 ? `<div class="tb-x-below">${pinButton(pins[below], below)}<span>Below the first screen</span></div>` : ''}
+    </div>
+    ${upgrade ? `<p class="tb-x-caption">Current headline · ${e(hero.current_headline_summary)}</p>` :
+      '<p class="tb-x-caption">Choose a hotspot to explore. Markers show approximate homepage zones.</p>'}`;
+    markPins();
+  }
+
+  function markPins() {
+    root.querySelectorAll('[data-x-pin]').forEach((pin, index) => {
+      pin.setAttribute('aria-pressed', String(index === active));
+      pin.classList.toggle('tb-x-picked', selected.has(pins[index].recommended_fix_id));
+    });
+  }
+
+  function inspector() {
+    const pin = pins[active];
+    const checked = selected.has(pin.recommended_fix_id);
+    slot('inspector').innerHTML = `<p class="tb-x-kicker">Customer reaction · ${zoneNames[pin.zone]}</p>
+      <h3>${e(pin.pin_label)}</h3><blockquote>${e(pin.customer_reaction)}</blockquote>
+      <p class="tb-x-fix-title">${e(pin.fix_title)}</p>
+      <button class="tb-button" type="button" data-x-add aria-pressed="${checked}">
+        ${checked ? '✓ Added · Remove fix' : 'Add Fix to My Roadmap (+)'}
+      </button>`;
+  }
+
+  function updateScope() {
+    const chosen = selectedItems();
+    const fixes = pins.filter(pin => selected.has(pin.recommended_fix_id)).length;
+    const progress = fixes / pins.length;
+    const upgraded = progress === 1;
+    const level = upgraded ? 'high' : fixes > 0 && search.current_ai_confidence === 'low' ? 'medium' : search.current_ai_confidence;
+    const label = level[0].toUpperCase() + level.slice(1) + ' Confidence';
+    const confidence = slot('confidence');
+    confidence.dataset.level = level;
+    confidence.textContent = label;
+    const answer = slot('answer');
+    const answerState = upgraded ? 'upgraded' : 'current';
+    if (answer.dataset.state !== answerState) {
+      answer.dataset.state = answerState;
+      answer.innerHTML = `<blockquote class="tb-x-snippet">${e(upgraded ? search.upgraded_ai_snippet : search.current_ai_snippet)}</blockquote>
+        ${upgraded ? '' : `<ul class="tb-x-signals" aria-label="Missing signals">${search.missing_signals.map(signal => `<li>${e(signal)}</li>`).join('')}</ul>`}`;
+    }
+    const projected = xray.clarity_score === null ? null : xray.clarity_score + (10 - xray.clarity_score) * progress * .75;
+    slot('projection').innerHTML = `<div class="tb-x-projection">
+      <span>Projected clarity</span><strong>${scoreText(projected)}</strong></div>
+      ${projected === null ? '' : `<div class="tb-x-meter" role="meter" aria-label="Projected clarity" aria-valuemin="0" aria-valuemax="10" aria-valuenow="${projected.toFixed(1)}"><i style="width:${projected * 10}%"></i></div>`}
+      <p class="tb-muted">Simulated AI readiness · ${label} · ${fixes} of ${pins.length} suggested fixes</p>`;
+    const pricedItems = chosen.filter(item => item.price);
+    const setup = pricedItems.reduce((sum, item) => sum + item.price.setup, 0);
+    const monthly = pricedItems.reduce((sum, item) => sum + item.price.monthly, 0);
+    slot('scope').innerHTML = phases.map((phase, index) => {
+      const group = chosen.filter(item => item.phase === index);
+      return `<h5>${phase}</h5>${group.length ? `<ul>${group.map(item => `<li>${e(item.title)}</li>`).join('')}</ul>`
+        : '<p class="tb-muted">No fixes added yet</p>'}`;
+    }).join('') + (pricedItems.length ? `<p class="tb-x-cost"><strong>Add-ons from ${money.format(setup)} one-time${monthly ? ' + ' + money.format(monthly) + '/mo' : ''}</strong></p>` : '') +
+      (chosen.some(item => !item.price) ? '<p class="tb-muted">Homepage fixes are quoted after a scope review.</p>' : '');
+  }
+
+  function selectFix(id, checked) {
+    if (checked) selected.add(id);
+    else selected.delete(id);
+    root.querySelector('[data-x-fix="' + id + '"]').checked = checked;
+    markPins();
+    inspector();
+    updateScope();
+  }
+
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.xDevice) {
+      device = button.dataset.xDevice;
+      visual();
+    } else if (button.dataset.xVersion) {
+      upgrade = button.dataset.xVersion === 'upgrade';
+      visual();
+    } else if (button.hasAttribute('data-x-pin')) {
+      active = Number(button.dataset.xPin);
+      markPins();
+      inspector();
+      if (matchMedia('(max-width: 800px)').matches) {
+        slot('inspector').querySelector('[data-x-add]').focus({preventScroll: true});
+        slot('inspector').scrollIntoView({block: 'nearest'});
+      }
+    } else if (button.hasAttribute('data-x-add')) {
+      const id = pins[active].recommended_fix_id;
+      selectFix(id, !selected.has(id));
+      slot('inspector').querySelector('[data-x-add]').focus({preventScroll: true});
+    }
+  });
+  root.addEventListener('change', event => {
+    const input = event.target;
+    if (!input.dataset.xFix) return;
+    const index = pins.findIndex(pin => pin.recommended_fix_id === input.dataset.xFix);
+    if (index >= 0) active = index;
+    selectFix(input.dataset.xFix, input.checked);
+  });
+
+  visual();
+  inspector();
+  updateScope();
+  return {
+    refreshCapture() {
+      const pin = document.activeElement?.dataset.xPin;
+      visual();
+      if (pin != null) root.querySelector('[data-x-pin="' + pin + '"]')?.focus({preventScroll: true});
+    },
+    brief: () => ({
+      scanned_url: scan.requestedUrl, clarity_score: xray.clarity_score,
+      ...(platform ? {detected_platform: platform.detected_platform, recommended_path: platform.recommended_path} : {}),
+      selected_fixes: selectedItems().map(item => ({
+        id: item.id, title: item.title, phase: phases[item.phase],
+        ...(item.price ? {starting_price: formatPrice(item.price)} : {}),
+      })),
+      hero_rewrite: hero,
+    }),
+  };
+}
+
+export function formatRoadmap(brief) {
+  return [
+    'Think Marketing · Site X-Ray Roadmap', brief.scanned_url, 'Clarity score · ' + scoreText(brief.clarity_score),
+    ...(brief.detected_platform ? ['Detected platform · ' + brief.detected_platform] : []),
+    ...(brief.recommended_path ? ['Recommended path · ' + pathLabels[brief.recommended_path]] : []),
+    ...phases.flatMap(phase => {
+      const fixes = brief.selected_fixes.filter(fix => fix.phase === phase);
+      return [phase, ...fixes.map(fix => '- ' + fix.title + (fix.starting_price ? ' · ' + fix.starting_price : '')),
+        ...(fixes.length ? [] : ['No fixes selected'])];
+    }),
+    'Proposed homepage hero', brief.hero_rewrite.upgraded_headline, brief.hero_rewrite.upgraded_subheadline,
+    'Button · ' + brief.hero_rewrite.upgraded_cta_text,
+    ...(brief.note ? ['Your note · ' + brief.note] : []),
+    ...(brief.phone ? ['Phone · ' + brief.phone] : []),
+    ...(brief.email ? ['Email · ' + brief.email] : []),
+  ].join('\n');
+}

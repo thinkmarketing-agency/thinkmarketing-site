@@ -104,9 +104,9 @@ def check(root, production):
         if slug == 'estimate-reference': continue
         test(f'{slug or "home"}: no public links to the unlisted reference', all('/estimate-reference' not in a.get('href','') for a in page.links))
     toolbox = (root/'toolbox/index.html').read_text()
-    test('Toolbox: both tools and public pricing data present', all(x in toolbox for x in ('href="/toolbox/audit/"', 'data-start="plan"', 'tb-prices', '/assets/toolbox.mjs')))
+    test('Toolbox: both tools and public pricing data present', all(x in toolbox for x in ('data-start="audit"', 'data-start="plan"', 'tb-prices', '/assets/toolbox.mjs', 'id="tb-summary-step"')))
     audit = (root/'toolbox/audit/index.html').read_text()
-    test('Toolbox: standalone scan uses one URL field', 'id="tb-audit-form"' in audit and audit.count('<input') == 1 and 'id="tb-scan-feed"' in audit)
+    test('Toolbox: direct audit links open the shared audit view', 'data-default-path="audit"' in audit and 'id="tb-audit-form"' in audit and audit.count('<input') == 1 and 'id="tb-scan-feed"' in audit)
     test('Toolbox: old links reach the new tool', 'url=/toolbox/' in (root/'ask-jasper/index.html').read_text())
     test('Toolbox: no secret in public output', not any('sk-proj-' in p.read_text(errors='ignore') for p in root.rglob('*') if p.is_file() and p.suffix in ('.html','.mjs','.json')))
     catalog=json.loads((root/'estimate-reference/catalog.json').read_text())

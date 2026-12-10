@@ -1,32 +1,37 @@
 <link rel="stylesheet" href="/assets/toolbox.css">
-<section class="toolbox wrap" aria-labelledby="toolbox-title">
+<section class="toolbox wrap" id="tb-toolbox" aria-labelledby="toolbox-title">
   <div class="tb-hero">
-    <p class="eyebrow">Think Marketing</p>
     <h1 id="toolbox-title">Marketing Toolbox<span>.</span></h1>
-    <p>See what your current website tells customers, or map out what your next website needs. Both tools are free and show your results right away.</p>
+    <p>See what to improve on your website, or plan a new one and see what it could cost.</p>
   </div>
-  <div class="tb-choices" id="tb-choices">
-    <article class="tb-card tb-audit-card">
-      <div class="tb-illustration tb-scan" aria-hidden="true"><div><i></i><i></i><i></i></div><b></b></div>
-      <p class="tb-time">Website &amp; Local Visibility Audit · About 1 min</p>
-      <h2>Check my website</h2>
-      <p>See what customers can learn from your pages, where they can take action, and which discovery signals are worth fixing first.</p>
-      <a class="tb-button" href="/toolbox/audit/">Check my website <span aria-hidden="true">↗</span></a>
-    </article>
-    <article class="tb-card tb-plan-card">
-      <div class="tb-illustration tb-tree" aria-hidden="true"><i></i><div><b></b><b></b><b></b></div></div>
-      <p class="tb-time">Website Scope &amp; Quote Builder · About 3 min</p>
-      <h2>Plan a website</h2>
-      <p>Build a sitemap, choose what the site should do, and see the build and monthly costs for the published scope.</p>
-      <button class="tb-button" type="button" data-start="plan" disabled>Plan a website <span aria-hidden="true">↗</span></button>
-    </article>
-  </div>
-  <noscript><p>Enable JavaScript to use the tools. You can also <a href="/websites/">view website pricing</a> or <a href="/contact/">contact Think Marketing</a>.</p></noscript>
+  <nav class="tb-start-switch" aria-label="Starting point">
+    <a id="audit" href="#audit" data-start="audit">I have a website</a>
+    <a id="plan" href="#plan" data-start="plan">I don’t have a website yet</a>
+  </nav>
+  <noscript><p>Enable JavaScript to use the Toolbox. You can also <a href="/websites/">view website pricing</a> or <a href="/contact/">contact Think Marketing</a>.</p></noscript>
   <div id="tb-work" hidden>
-    <button type="button" class="tb-link" id="tb-home">← All tools</button>
-    <div class="tb-progress"><span id="tb-step"></span><progress id="tb-progress" aria-labelledby="tb-step"></progress></div>
-    <div id="tb-screen"></div>
-    <p id="tb-status" class="tb-status" role="status"></p>
+    <section id="tb-audit-path" aria-labelledby="tb-audit-title" hidden>
+      <div class="tb-search-intro">
+        <h2 id="tb-audit-title" tabindex="-1">See your website through a customer’s eyes.</h2>
+        <p>Scan your homepage, preview a clearer first impression, and choose the fixes you want.</p>
+        <form id="tb-audit-form" class="tb-url-search">
+          <label class="tb-sr-only" for="tb-audit-url">Website address</label>
+          <input id="tb-audit-url" name="url" inputmode="url" placeholder="yourbusiness.com" maxlength="512" autocomplete="url" autocapitalize="none" spellcheck="false" required>
+          <button class="tb-button" type="submit">Scan website</button>
+        </form>
+        <p id="tb-status" class="tb-status" role="status"></p>
+      </div>
+      <section id="tb-scan-feed" class="tb-scan-feed" aria-labelledby="tb-scan-feed-heading" hidden>
+        <div class="tb-feed-header"><h3 id="tb-scan-feed-heading">Scanning your site</h3><span id="tb-feed-count"></span></div>
+        <ol id="tb-feed-events"></ol>
+        <p id="tb-feed-current" role="status"></p>
+        <button id="tb-cancel-scan" class="tb-link" type="button">Cancel scan</button>
+      </section>
+      <div id="tb-audit-screen"></div>
+    </section>
+    <div id="tb-plan-screen" hidden></div>
+    <div id="tb-result-actions" hidden></div>
   </div>
+  <section id="tb-summary-step" class="tb-panel tb-summary-step" aria-labelledby="tb-summary-title" hidden></section>
   <script type="module" src="/assets/toolbox.mjs"></script>
 </section>

@@ -24,9 +24,9 @@ The unlisted `/estimate-reference/` route and its JSON carry noindex and are exc
 
 ## Marketing Toolbox
 
-The planner reads a public subset of content/catalog.json generated from the same catalog as the Websites page. The static preview supports planning, print and download. Vercel runs api/toolbox-audit.mjs and api/toolbox-inquiry.mjs. The scanner uses the existing bounded public HTML audit and requires no API key.
+The Marketing Toolbox shares one view and one inquiry form across the Site X-Ray and new-site blueprint. Starting prices use a public subset of content/catalog.json, the same catalog as the Websites page. The static preview supports planning, print and download. Vercel runs api/toolbox-audit.mjs and api/toolbox-inquiry.mjs. The scanner uses the existing bounded public HTML audit and requires no API key.
 
-The 40-check audit evaluates the bounded public scan and exposes the evidence behind each status. Set SCREENSHOTONE_ACCESS_KEY to enable the homepage screenshot and OPENAI_API_KEY to enable the narrative summary. TOOLBOX_SUMMARY_MODEL can select the summary model. If the model is unavailable, the report shows a labeled scanner summary.
+The Site X-Ray shows desktop and mobile homepage captures, customer reactions, and a roadmap builder. The 40-check scan remains available in the scan details. Set `SCREENSHOTONE_ACCESS_KEY` for captures and `OPENAI_API_KEY` for the structured assessment. `TOOLBOX_XRAY_MODEL` can select a compatible vision model. The report uses a wireframe if capture fails and a scanner-based assessment if the model is unavailable.
 
 Inquiry delivery requires RESEND_API_KEY and a verified TOOLBOX_FROM_EMAIL. TOOLBOX_TO_EMAIL defaults to the public Think Marketing address. The existing JASPER_FROM_EMAIL and JASPER_TO_EMAIL deployments can supply the sender and recipient until Toolbox values are set. To use the Toolbox name in the sender, set TOOLBOX_FROM_EMAIL with that display name. The previous OpenAI handlers are preserved in server/ for reference and tests.
 

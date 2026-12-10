@@ -20,3 +20,15 @@ test('screenshot configuration or provider failures leave the HTML report usable
   assert.deepEqual(await captureHomepage('https://example.org/', 'test', async () =>
     new Response('<html>Error</html>', {headers: {'Content-Type': 'text/html'}})), {status: 'unavailable'});
 });
+
+test('requests a real mobile viewport with mobile layout and touch emulation', async () => {
+  let options;
+  await captureHomepage('https://example.org/', 'test-key', async (_url, request) => {
+    options = JSON.parse(request.body);
+    return new Response(null, {status: 503});
+  }, undefined, 'mobile');
+  assert.equal(options.viewport_width, 390);
+  assert.equal(options.viewport_height, 844);
+  assert.equal(options.viewport_mobile, true);
+  assert.equal(options.viewport_has_touch, true);
+});

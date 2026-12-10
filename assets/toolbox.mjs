@@ -1,22 +1,21 @@
+import {formatRoadmap, mountXray} from './toolbox-xray.mjs';
+import {capabilityOptions, goalOptions, pageOptions, quoteBlueprint} from './toolbox-blueprint.mjs';
+
 const get = id => document.getElementById(id);
-const screen = get('tb-screen');
+const toolbox = get('tb-toolbox');
+const auditScreen = get('tb-audit-screen');
+const planScreen = get('tb-plan-screen');
+const work = get('tb-work');
+const summaryStep = get('tb-summary-step');
 const status = get('tb-status');
 const state = {
-  tool: '', step: 0, url: '', business: '', area: '', goal: 'Receive inquiries',
+  tool: '', business: '', goal: 'Receive inquiries',
   pages: new Set(['Services', 'About', 'Contact']), features: new Set(), extraPages: 0,
-  audit: null, selectedFinding: null, contact: false, email: '', consent: false,
+  audit: null, xray: null, selectedFinding: null, reviewing: false,
+  name: '', email: '', phone: '', note: '',
 };
-const pages = ['Services', 'About', 'Contact', 'Service areas', 'Gallery', 'FAQ', 'Menu', 'Shop'];
-const features = [
-  ['form', 'Advanced inquiry form'],
-  ['scheduling', 'Online booking for one staff member'],
-  ['ordering', 'Set up online ordering'],
-  ['commerce', 'Sell products online'],
-  ['local', 'Local SEO beyond basic search setup'],
-  ['custom', 'Custom integrations, migration, or extra functionality'],
-];
-const priceData = JSON.parse(get('tb-prices')?.textContent || '[]');
-const priced = new Map(priceData.map(item => [item.id, item]));
+const catalog = JSON.parse(get('tb-prices').textContent);
+const priced = new Map(catalog.items.map(item => [item.id, item]));
 const money = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', maximumFractionDigits: 0});
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[character]);
@@ -61,68 +60,96 @@ const field = (label, key, placeholder = '', required = false) =>
 const checkbox = (key, value, label) =>
   `<label class="tb-option"><input type="checkbox" name="${key}" value="${escape(value)}" ${state[key].has(value) ? 'checked' : ''}><span>${escape(label)}</span></label>`;
 
-function choose(tool) {
+function choose(tool, focus = false) {
+  if (state.tool === tool) return;
   state.tool = tool;
-  state.step = 0;
-  state.contact = false;
-  state.selectedFinding = null;
-  state.consent = false;
-  state.email = '';
-  get('tb-choices').hidden = !!tool;
-  get('tb-work').hidden = !tool;
-  if (tool) {
-    track('start');
-    render();
-  } else {
-    screen.replaceChildren();
-    get('tb-choices').querySelector('button').focus();
+  closeSummary(false);
+  if (tool === 'plan' && !planScreen.firstElementChild) renderBlueprint();
+  planScreen.hidden = tool !== 'plan';
+  get('tb-audit-path').hidden = tool !== 'audit';
+  for (const link of toolbox.querySelectorAll('[data-start]')) {
+    if (link.dataset.start === tool) link.setAttribute('aria-current', 'true');
+    else link.removeAttribute('aria-current');
   }
+  renderResultActions();
+  if (focus) get(tool === 'plan' ? 'tb-plan-title' : 'tb-audit-title').focus({preventScroll: true});
+  if (tool === 'plan') track('start');
 }
 
-function quote() {
-  const selected = ['Home', ...state.pages];
-  const count = selected.length + state.extraPages;
-  const essential = priced.get('essential');
-  const custom = features.filter(([id]) => state.features.has(id) && !priced.has(id)).map(([, label]) => label);
-  if ((state.pages.has('Shop') || state.goal === 'Sell products') && !state.features.has('commerce')) custom.push('Shop page and product requirements');
-  if (state.goal === 'Take online orders' && !state.features.has('ordering')) custom.push('Online ordering requirements');
-  if (state.goal === 'Get bookings' && !state.features.has('scheduling')) custom.push('Booking requirements');
-  if (count > 5) custom.unshift('Website with more than five pages');
-  const lines = count > 5 ? [] : [essential, ...features
-    .filter(([id]) => state.features.has(id) && priced.has(id)).map(([id]) => priced.get(id))];
-  const totals = {setup: 0, monthly: 0};
-  for (const line of lines) {
-    totals.setup += line.setup;
-    totals.monthly += line.monthly;
-  }
-  const label = custom.length ? 'Needs a conversation' : 'Starting estimate';
-  const assumptions = [
-    'You supply final copy, images and branding.',
-    'Essential includes hosting, HTTPS and basic search setup. Development is paid 50% to start and 50% on completion. Hosting is month-to-month after development is paid.',
-    'Content production, third-party charges, taxes and any separately scoped work are outside these totals.',
-  ];
-  return {selected, count, custom, lines, totals, label, assumptions};
+function formatStartingEstimate(details) {
+  if (details.status === 'custom_quote') return 'Build and monthly costs need a custom quote.';
+  if (details.status === 'no_selection') return 'Choose fixes to start pricing your roadmap.';
+  const monthly = details.monthly_min ? money.format(details.monthly_min) + ' per month' : 'no monthly charge for these items';
+  const prefix = details.status === 'partial' ? 'Priced items from ' : 'From ';
+  return prefix + money.format(details.build_min) + ' one-time · ' + monthly;
 }
 
-function planPreview(full) {
-  const q = quote();
-  const totalsLabel = q.custom.length ? 'Priced portion only' : 'Estimated total';
-  return `<section class="tb-panel tb-preview">
-    <p class="eyebrow">${q.label}</p><h3>Your website map</h3>
-    <p>${escape(state.goal)} · ${q.count} ${q.count === 1 ? 'page' : 'pages'}</p>
+function planPreview(quote) {
+  const {selectedPages, count, capabilities, prices, larger, estimateSummary} = quote;
+  const label = larger ? 'Larger website · custom quote' :
+    estimateSummary.status === 'partial' ? 'Focused build · some items need a quote' : 'Focused starting build';
+  return `<section class="tb-panel tb-preview tb-blueprint" aria-labelledby="tb-blueprint-title">
+    <div class="tb-x-section-head"><h3 id="tb-blueprint-title">Your website blueprint</h3><span class="tb-x-pill">${count} ${count === 1 ? 'page' : 'pages'}</span></div>
     <div class="tb-branch"><strong class="tb-root">Home</strong>
-    <div class="tb-map">${q.selected.slice(1).map(page => `<div class="tb-node">${escape(page)}</div>`).join('')}
-    ${state.extraPages ? `<div class="tb-node">+${state.extraPages} additional</div>` : ''}</div></div>
-    <h3>Cost breakdown</h3>
-    ${q.lines.length ? `<table class="tb-cost"><thead><tr><th scope="col">Scope</th><th scope="col">One-time</th><th scope="col">Monthly</th></tr></thead>
-    <tbody>${q.lines.map(line => `<tr><th scope="row">${escape(line.name)}</th><td>${money.format(line.setup)}</td><td>${money.format(line.monthly)}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><th scope="row">${totalsLabel}</th><td>${money.format(q.totals.setup)}</td><td>${money.format(q.totals.monthly)}</td></tr></tfoot></table>`
-      : '<p>Enterprise websites are individually scoped. The build and monthly costs need a proposal.</p>'}
-    ${q.custom.length ? `<h3>Needs individual pricing</h3><ul>${q.custom.map(item => `<li>${escape(item)}</li>`).join('')}</ul>` : ''}
-    ${full ? `<h3>Assumptions and exclusions</h3><ul>${q.assumptions.map(text => `<li>${escape(text)}</li>`).join('')}</ul>
-    ${q.lines.slice(1).map(line => `<p class="tb-muted"><strong>${escape(line.name)}</strong> · ${escape(line.scope)}</p>`).join('')}
-    <p><a href="/websites/" data-outbound>See published website pricing</a></p>` : ''}
+    <div class="tb-map">${selectedPages.slice(1).map(page => `<div class="tb-node">${escape(page)}</div>`).join('')}
+    ${state.extraPages ? `<div class="tb-node">+${state.extraPages} more</div>` : ''}</div></div>
+    <div class="tb-blueprint-capabilities"><h4>What visitors can do</h4>
+      <div class="tb-map">${capabilities.length ? capabilities.map(item => `<div class="tb-node">${escape(item.title)}</div>`).join('')
+        : '<div class="tb-node">Learn about your business and get in touch</div>'}</div>
+    </div>
+    <section class="tb-blueprint-estimate" aria-label="Starting estimate">
+      <p class="tb-x-kicker">${label}</p>
+      ${prices ? `<div class="tb-blueprint-totals">
+        <div><span>One-time build from</span><strong>${money.format(prices.setup)}</strong></div>
+        <div><span>Monthly from</span><strong>${money.format(prices.monthly)}</strong></div>
+      </div>
+      <details><summary>See cost breakdown</summary>
+        <table class="tb-cost"><thead><tr><th scope="col">Scope</th><th scope="col">One-time</th><th scope="col">Monthly</th></tr></thead>
+        <tbody>${prices.lines.map(line => `<tr><th scope="row">${escape(capabilityOptions.find(item => item.id === line.id)?.title || line.name)}</th>
+          <td>${money.format(line.setup)}</td><td>${money.format(line.monthly)}</td></tr>`).join('')}</tbody></table>
+      </details>` : '<p>Jacob will quote the build and monthly costs after reviewing the pages and features you need.</p>'}
+      ${estimateSummary.items_to_scope.length ? `<h4>To scope with Jacob</h4><ul>${estimateSummary.items_to_scope.map(item => `<li>${escape(item)}</li>`).join('')}</ul>` : ''}
+      <p class="tb-muted">You supply final copy, photos, and branding. Build payments are split 50% to start and 50% on completion. Hosting is month-to-month after the build is paid.</p>
+      ${prices?.warnings.length ? `<p class="tb-muted">${escape(prices.warnings.join(' '))}</p>` : ''}
+    </section>
     </section>`;
+}
+
+function renderBlueprint() {
+  planScreen.innerHTML = `<div class="tb-blueprint-quick" id="tb-mobile-estimate" aria-hidden="true"></div>
+  <div class="tb-layout tb-blueprint-layout">
+    <div class="tb-panel tb-fields">
+      <h2 id="tb-plan-title" class="tb-heading" tabindex="-1">Plan your first website</h2>
+      ${field('Business name (optional)', 'business', 'e.g. Juniper Plumbing')}
+      <label>What should your website do first?
+        <select name="goal">${goalOptions.map(goal => `<option ${state.goal === goal ? 'selected' : ''}>${goal}</option>`).join('')}</select>
+      </label>
+      <fieldset><legend>Pages</legend><p class="tb-muted">Home is included. Choose the other pages you need.</p>
+        <div class="tb-map">${pageOptions.map(page => checkbox('pages', page, page)).join('')}</div>
+      </fieldset>
+      <label>Additional pages<input name="extraPages" type="number" min="0" max="100" step="1" value="${state.extraPages}"></label>
+      <fieldset><legend>What should the site help people do?</legend>
+        ${capabilityOptions.map(item => `<label class="tb-option tb-capability">
+          <input type="checkbox" name="features" value="${item.id}" ${state.features.has(item.id) ? 'checked' : ''}>
+          <span><strong>${escape(item.title)}</strong><small>${escape(item.detail)}</small></span>
+        </label>`).join('')}
+      </fieldset>
+    </div>
+    <div class="tb-blueprint-live"><div id="tb-live-preview"></div><p class="tb-sr-only" id="tb-estimate-status" role="status"></p></div>
+  </div>`;
+  updateBlueprint();
+}
+
+function updateBlueprint() {
+  const quote = quoteBlueprint(catalog, state);
+  const preview = get('tb-live-preview');
+  const wasOpen = preview.querySelector('details')?.open;
+  preview.innerHTML = planPreview(quote);
+  const breakdown = preview.querySelector('details');
+  if (breakdown && wasOpen) breakdown.open = true;
+  const label = formatStartingEstimate(quote.estimateSummary);
+  get('tb-mobile-estimate').textContent = label;
+  get('tb-estimate-status').textContent = label;
 }
 
 const checkLabels = {
@@ -197,20 +224,6 @@ function rawAuditEvidence(report) {
   </details>`;
 }
 
-function snapshotContents(report) {
-  const scan = report.overview;
-  const homepage = report.pages.find(page => page.url === scan.homepageUrl);
-  const image = scan.snapshot?.status === 'captured' && /^[a-z0-9+/]+=*$/i.test(scan.snapshot.jpeg)
-    ? `<img src="data:image/jpeg;base64,${scan.snapshot.jpeg}" alt="Screenshot of the scanned homepage" width="960" height="570">` : '';
-  return `${report.pending?.snapshot ? '<div class="tb-snapshot-fallback"><small>Capturing homepage…</small></div>' : image || `<div class="tb-snapshot-fallback">
-        <small>${homepage ? 'Homepage HTML excerpt' : 'Homepage not inspected'}</small>
-        <strong>${escape(homepage?.content?.headline || homepage?.title || 'No homepage screenshot available')}</strong>
-        ${homepage?.content?.intro ? `<p>${escape(homepage.content.intro)}</p>` : ''}
-        ${homepage ? '<span>Screenshot unavailable</span>' : ''}
-      </div>`}
-      ${scan.homepageUrl ? `<figcaption>${safeLink(scan.homepageUrl, 'Open homepage ↗')}</figcaption>` : ''} `;
-}
-
 function scanOverview(report) {
   const scan = report.overview;
   const rerouted = scan.requestedUrl !== scan.loadedUrl;
@@ -239,7 +252,6 @@ function scanOverview(report) {
       </dl>
       <p class="tb-scan-date">Checked ${escape(new Date(report.checkedAt).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'}))}</p>
     </div>
-    <figure class="tb-scan-snapshot" id="tb-audit-snapshot">${snapshotContents(report)}</figure>
   </section>`;
 }
 
@@ -314,7 +326,7 @@ function auditReport(report) {
 
 function filterAuditChecks(filter) {
   let visible = 0;
-  for (const group of screen.querySelectorAll('.tb-check-group')) {
+  for (const group of auditScreen.querySelectorAll('.tb-check-group')) {
     let count = 0;
     for (const check of group.querySelectorAll('.tb-check')) {
       check.hidden = filter !== 'all' && check.dataset.checkStatus !== filter;
@@ -324,7 +336,7 @@ function filterAuditChecks(filter) {
     group.hidden = !count;
     group.open = filter !== 'all' && count > 0;
   }
-  for (const filterButton of screen.querySelectorAll('.tb-check-filter')) {
+  for (const filterButton of auditScreen.querySelectorAll('.tb-check-filter')) {
     filterButton.setAttribute('aria-pressed', String(filterButton.dataset.action === `filter-${filter}`));
   }
   get('tb-check-filter-status').textContent = `${visible} checks shown.`;
@@ -338,121 +350,147 @@ function revealAuditCheck(id) {
   detail.querySelector('summary').focus();
 }
 
-function summary(forInquiry = false) {
-  const business = [state.business, state.area].filter(Boolean).join(' · ');
-  if (state.tool === 'plan') {
-    const q = quote();
-    return [
-      'Think Marketing · Website Scope & Quote Builder', business, state.url && `Existing site: ${state.url}`,
-      `Goal: ${state.goal}`, `Pages (${q.count}): ${q.selected.join(', ')}${state.extraPages ? ` + ${state.extraPages} additional` : ''}`,
-      'Features: ' + (features.filter(([id]) => state.features.has(id)).map(([, label]) => label).join(', ') || 'Essential scope'),
-      q.label, ...q.lines.map(line => `${line.name}: ${money.format(line.setup)} one-time · ${money.format(line.monthly)}/month`),
-      q.lines.length && `Priced total: ${money.format(q.totals.setup)} one-time · ${money.format(q.totals.monthly)}/month`,
-      q.custom.length && `Needs individual pricing: ${q.custom.join(', ')}`, ...q.assumptions,
-      ...q.lines.slice(1).map(line => `${line.name}: ${line.scope}`), new URL('/websites/', location.origin).href,
-    ].filter(Boolean).join('\n');
+function auditEstimate(fixes) {
+  const prices = fixes.map(fix => priced.get(fix.id)).filter(Boolean);
+  const custom = fixes.filter(fix => !priced.has(fix.id)).map(fix => fix.title);
+  return {
+    status: prices.length ? (custom.length ? 'partial' : 'starting_at') : (custom.length ? 'custom_quote' : 'no_selection'),
+    currency: 'USD',
+    build_min: prices.length ? prices.reduce((total, item) => total + item.setup, 0) : null,
+    monthly_min: prices.length ? prices.reduce((total, item) => total + item.monthly, 0) : null,
+    items_to_scope: custom,
+  };
+}
+
+function handoffBrief() {
+  const contact = {name: state.name.trim(), email: state.email.trim(), phone: state.phone.trim(), note: state.note.trim()};
+  if (state.tool === 'audit') {
+    const audit = state.xray?.brief() ?? {scanned_url: state.audit.overview.requestedUrl, selected_fixes: []};
+    const finding = state.audit.rubric.checks.find(item => item.id === Number(state.selectedFinding));
+    const essential = priced.get('essential');
+    const rebuild = audit.detected_platform === 'wordpress' && audit.recommended_path === 'full_modern_rebuild' && essential;
+    return {
+      starting_path: 'existing_website', ...audit,
+      detected_platform: audit.detected_platform || state.audit.detected_platform || 'custom',
+      ...(finding ? {additional_issue: finding.title} : {}),
+      estimate: auditEstimate(audit.selected_fixes),
+      ...(rebuild ? {rebuild_option: {
+        currency: 'USD', status: 'starting_at', build_min: essential.setup, monthly_min: essential.monthly,
+        items_to_scope: ['Moving your current website and any extras'],
+      }} : {}),
+      ...contact,
+    };
   }
-  const report = state.audit;
-  const findings = report.rubric.checks;
-  const selected = forInquiry && findings.find(item => item.id === Number(state.selectedFinding));
-  const inventory = report.inventory;
-  const compact = value => String(value).slice(0, 250);
-  const findingLine = item => `Check ${item.id}: ${checkLabels[item.status]} · ${compact(item.title)}\n${compact(item.reason)}` +
-    (item.evidence[0] ? `\nEvidence: ${compact(item.evidence[0].value)} · ${compact(item.evidence[0].url)}` : '');
-  return [
-    'Think Marketing · Website Diagnostics', compact(report.overview.loadedUrl), business, report.checkedAt,
-    selected && `Visitor wants help with:\n${findingLine(selected)}`,
-    `${discoveryCount(report)} URLs discovered · ${report.pages.length} pages inspected · ${inventory.listedInSitemap} URLs in readable sitemap files`,
-    ...inventory.groups.map(group => {
-      const examples = forInquiry ? group.pages.slice(0, 2).map(page => page.path.slice(0, 100)).join(', ') : '';
-      return `${group.name} (${group.count})${examples ? ` · ${examples}` : ''}`;
-    }),
-    Object.entries(report.rubric.counts).map(([status, total]) => `${total} ${checkLabels[status]}`).join(' · '),
-    ...(forInquiry ? report.rubric.priority.map(id => findings.find(item => item.id === id)) : findings).map(findingLine),
-    ...report.narrative.observations.map(item => item.text),
-    'Inspected pages:',
-    ...report.pages.map(page => `${compact(page.url)} · ${compact(page.title || page.h1[0] || 'Title and H1 absent')}`),
-    ...(!forInquiry ? inventory.groups.flatMap(group => [`${group.name} · ${group.pages.length} URLs listed`,
-      ...group.pages.map(page => `${page.status} · ${page.url}`)]) : []),
-  ].filter(Boolean).join('\n\n');
+  const quote = quoteBlueprint(catalog, state);
+  return {
+    starting_path: 'new_website', business_name: state.business.trim(), goal: state.goal,
+    requested_pages: quote.selectedPages, additional_pages: state.extraPages,
+    requested_capabilities: quote.capabilities.map(({id, title}) => ({id, title})),
+    estimate: quote.estimateSummary, ...contact,
+  };
 }
 
-function handoff() {
-  const label = state.tool === 'audit' ? 'Ask Think Marketing to review this with me' : 'Talk through this website plan';
-  return `<div class="tb-actions">
-    ${button('Print result', 'print')}${button('Download summary', 'download')}
-    ${button(label, 'contact', true)}
-  </div>
-  <div id="tb-handoff-slot">${state.contact ? inquiryForm() : ''}</div>`;
+function summary(brief = handoffBrief()) {
+  const contact = [brief.name && 'Name · ' + brief.name, brief.email && 'Email · ' + brief.email,
+    brief.phone && 'Phone · ' + brief.phone, brief.note && 'Note · ' + brief.note];
+  const base = brief.starting_path === 'existing_website' ? [
+    'Starting point · I have a website',
+    brief.hero_rewrite ? formatRoadmap({...brief, email: '', phone: '', note: ''}) : brief.scanned_url,
+    brief.additional_issue && 'Additional issue · ' + brief.additional_issue,
+  ] : [
+    'Starting point · I don’t have a website yet', brief.business_name,
+    'Goal · ' + brief.goal,
+    'Pages · ' + brief.requested_pages.join(', ') + (brief.additional_pages ? ' + ' + brief.additional_pages + ' more' : ''),
+    'Capabilities · ' + (brief.requested_capabilities.map(item => item.title).join(', ') || 'Standard website'),
+  ];
+  return ['Think Marketing · Project summary', ...base,
+    'Starting estimate · ' + formatStartingEstimate(brief.estimate),
+    brief.rebuild_option && 'Optional Essential rebuild · ' + formatStartingEstimate(brief.rebuild_option),
+    ...brief.estimate.items_to_scope.map(item => 'To scope · ' + item), ...contact].filter(Boolean).join('\n');
 }
 
-function inquiryForm() {
-  return `<section class="tb-panel tb-handoff"><h3>Share your result with Think Marketing</h3>
-    <p>Your answers, summary, and any issue you selected will go to Think Marketing. Jacob will use your email to reply.</p>
-    <details><summary>Preview what will be shared</summary><pre style="white-space:pre-wrap">${escape(summary(true))}</pre></details>
-    <form class="tb-fields" data-form="contact">
-      <label>Reply email <input type="email" name="email" autocomplete="email" maxlength="254" value="${escape(state.email)}" required></label>
-      <input type="text" name="companyWebsite" tabindex="-1" autocomplete="off" hidden>
-      <label class="tb-option"><input type="checkbox" name="consent" required ${state.consent ? 'checked' : ''}> Send my email and this result to Think Marketing</label>
-      <div class="tb-actions"><button class="tb-button" type="submit">Send inquiry</button><a class="tb-secondary" href="/contact/" data-outbound>Other contact options</a></div>
-      <p role="status" data-delivery></p>
-    </form></section>`;
+function renderResultActions() {
+  const actions = get('tb-result-actions');
+  const available = state.tool === 'plan' || Boolean(state.audit && !state.audit.xrayPending);
+  actions.hidden = !available;
+  if (!available) return;
+  actions.innerHTML = `<div class="tb-actions tb-result-actions">
+    ${button('Summary &amp; Send to Think Marketing', 'contact', true)}
+    ${button('Download summary', 'download')}${button('Print result', 'print')}
+  </div>`;
 }
 
-const goals = ['Receive inquiries', 'Explain my services', 'Get bookings', 'Take online orders', 'Sell products'];
-function render() {
-  status.textContent = '';
-  const labels = ['Business and goal', 'Pages and features', 'Website plan'];
-  get('tb-step').textContent = `Step ${state.step + 1} of ${labels.length} · ${labels[state.step]}`;
-  get('tb-progress').max = labels.length;
-  get('tb-progress').value = state.step + 1;
-  let content;
-  if (state.step < 2) {
-    const fields = state.step === 0 ?
-      `${field('Business name or type (optional)', 'business', 'e.g. Juniper Plumbing')}
-      ${field('Existing website (optional)', 'url', 'example.com')}
-      ${field('Service area (optional)', 'area', 'e.g. Central Oregon')}
-      <label>Main website goal<select name="goal">${goals.map(goal => `<option ${state.goal === goal ? 'selected' : ''}>${goal}</option>`).join('')}</select></label>` :
-      `<fieldset><legend>Pages</legend><p class="tb-muted">Home is included.</p><div class="tb-map">${pages.map(page => checkbox('pages', page, page)).join('')}</div></fieldset>
-      <label>Additional pages<input name="extraPages" type="number" min="0" max="100" value="${state.extraPages}" required></label>
-      <fieldset><legend>Features</legend>${features.map(([id, label]) => checkbox('features', id, label)).join('')}</fieldset>`;
-    content = `<div class="tb-layout"><form class="tb-panel tb-fields" data-form="plan">
-      ${heading(state.step === 0 ? 'Plan a website' : 'Choose pages and features')}${fields}
-      <div class="tb-actions">${state.step ? button('Back', 'back') : ''}<button class="tb-button" type="submit">${state.step ? 'See my plan' : 'Choose pages and features'}</button></div>
-      </form><div id="tb-live-preview">${planPreview(false)}</div></div>`;
-  } else {
-    content = heading('Your website plan') + planPreview(true) +
-      `<div class="tb-actions">${button('Edit pages and features', 'back')}
-      <a class="tb-secondary" href="/toolbox/audit/" data-transfer-website>Check my website</a></div>` + handoff();
-  }
-  screen.innerHTML = `<div class="tb-enter">${content}</div>`;
-  screen.querySelector('h2').focus();
+function briefPreview(brief) {
+  const existing = brief.starting_path === 'existing_website';
+  const items = existing ? brief.selected_fixes : brief.requested_capabilities;
+  const platform = state.audit?.xray?.platform_insight?.display_name;
+  const {estimate: costs} = brief;
+  return `<div class="tb-brief-preview">
+    <p class="tb-x-kicker">${existing ? 'I have a website' : 'I don’t have a website yet'}</p>
+    ${existing ? `<p>${safeLink(brief.scanned_url, brief.scanned_url)}${platform ? ` <span class="tb-x-pill">${escape(platform)}</span>` : ''}</p>` :
+      `<p><strong>${escape(brief.business_name || brief.goal)}</strong>${brief.business_name ? ` · ${escape(brief.goal)}` : ''}</p>
+      <h4>Pages</h4><p>${escape(brief.requested_pages.join(', '))}${brief.additional_pages ? ` + ${brief.additional_pages} more` : ''}</p>`}
+    <h4>${existing ? 'Selected fixes' : 'Requested capabilities'}</h4>
+    ${items.length ? `<ul>${items.map(item => `<li>${escape(item.title)}</li>`).join('')}</ul>` :
+      `<p>${existing ? 'No fixes selected' : 'Standard website features'}</p>`}
+    ${brief.additional_issue ? `<p>Also discuss · ${escape(brief.additional_issue)}</p>` : ''}
+    <h4>Starting estimate</h4><p>${escape(formatStartingEstimate(costs))}</p>
+    ${brief.rebuild_option ? `<p><strong>Optional Essential rebuild</strong> · ${escape(formatStartingEstimate(brief.rebuild_option))}</p>` : ''}
+    ${costs.items_to_scope.length ? `<p class="tb-muted">Jacob will quote the items that need a closer look.</p>` : ''}
+    ${brief.hero_rewrite ? `<details><summary>Proposed homepage copy</summary>
+      <p><strong>${escape(brief.hero_rewrite.upgraded_headline)}</strong><br>${escape(brief.hero_rewrite.upgraded_subheadline)}</p>
+      <p>Button · ${escape(brief.hero_rewrite.upgraded_cta_text)}</p>
+    </details>` : ''}
+    </div>`;
+}
+
+function openSummary() {
+  state.reviewing = true;
+  work.hidden = true;
+  summaryStep.hidden = false;
+  summaryStep.innerHTML = `<div class="tb-x-section-head">
+      <h2 id="tb-summary-title" class="tb-heading" tabindex="-1">Summary &amp; Send to Think Marketing</h2>
+      ${button('Back to my ' + (state.tool === 'audit' ? 'roadmap' : 'blueprint'), 'edit')}
+    </div>
+    <div class="tb-summary-grid">
+      <div>
+        <h3>What Jacob will receive</h3>
+        ${briefPreview(handoffBrief())}
+        <div class="tb-actions">${button('Download summary', 'download')}</div>
+      </div>
+      <form class="tb-fields tb-handoff" data-form="contact">
+        <h3>How should Jacob reach you?</h3>
+        <label>Your name <input name="name" autocomplete="name" maxlength="100" value="${escape(state.name)}" required></label>
+        <p id="tb-reply-help" class="tb-muted">Enter an email address, phone number, or both.</p>
+        <label>Email <input type="email" name="email" autocomplete="email" maxlength="254" aria-describedby="tb-reply-help" value="${escape(state.email)}"></label>
+        <label>Phone <input type="tel" name="phone" autocomplete="tel" maxlength="50" aria-describedby="tb-reply-help" value="${escape(state.phone)}"></label>
+        <label>Quick note (optional) <textarea name="note" maxlength="1000" rows="3">${escape(state.note)}</textarea></label>
+        <input type="text" name="companyWebsite" tabindex="-1" autocomplete="off" hidden>
+        <label class="tb-option"><input type="checkbox" name="consent" required> Share this summary and my contact details with Think Marketing</label>
+        <button class="tb-button" type="submit">Send to Jacob</button>
+        <p role="status" data-delivery></p>
+        <div class="tb-direct-contact" aria-label="Contact Think Marketing directly">
+          <a href="tel:+15413160735" data-outbound>Call (541) 316-0735</a>
+          <a href="sms:+15413160735" data-outbound>Text Jacob</a>
+          <a href="mailto:thinkmarketingbend@gmail.com" data-outbound>Email Jacob</a>
+          <a href="/contact/" data-outbound>Contact page</a>
+        </div>
+      </form>
+    </div>`;
+  get('tb-summary-title').focus();
+}
+
+function closeSummary(focus = true) {
+  state.reviewing = false;
+  summaryStep.hidden = true;
+  work.hidden = false;
+  if (focus) get('tb-result-actions').querySelector('[data-action="contact"]')?.focus();
 }
 
 let scan;
 const auditForm = get('tb-audit-form');
 const feed = get('tb-scan-feed');
 const auditStatus = get('tb-feed-current');
-const transferKey = 'think-toolbox-website';
-
-function readTransferredWebsite() {
-  try {
-    const url = sessionStorage.getItem(transferKey) || '';
-    sessionStorage.removeItem(transferKey);
-    return url;
-  } catch { return ''; }
-}
-
-function linkWebsiteToOtherTool(url) {
-  try {
-    const address = new URL(url.includes('://') ? url : 'https://' + url);
-    if (['http:', 'https:'].includes(address.protocol) && !address.username && !address.password) {
-      address.search = '';
-      address.hash = '';
-      sessionStorage.setItem(transferKey, address.href);
-    }
-  } catch { /* Browser storage and prefill are optional. */ }
-}
 
 function feedEvent(event) {
   const {stage, path, status: code, inspected, limit} = event;
@@ -537,24 +575,19 @@ async function readAuditStream(url, signal, onEvent) {
 }
 
 function showAuditReport() {
-  screen.innerHTML = `<div class="tb-enter">${auditReport(state.audit)}
-    <div class="tb-actions"><a class="tb-secondary" href="/toolbox/#plan" data-transfer-website>Plan a website</a></div>
-    ${handoff()}</div>`;
-  get('tb-overview-title').focus();
-}
-
-function settleAuditExtras(pending) {
-  if (pending.snapshot) {
-    pending.snapshot = false;
-    state.audit.overview.snapshot = null;
-    const figure = get('tb-audit-snapshot');
-    if (figure) figure.innerHTML = snapshotContents(state.audit);
+  if (state.audit.xrayPending) {
+    auditScreen.innerHTML = '<p class="tb-panel" role="status">Preparing your Site X-Ray…</p>';
+  } else {
+    auditScreen.innerHTML = `<div class="tb-enter">
+      ${state.audit.xray ? '<div class="tb-xray" id="tb-xray"></div>' : ''}
+      <details class="tb-x-diagnostics"><summary>View scan details</summary>${auditReport(state.audit)}</details>
+    </div>`;
+    if (state.audit.xray) {
+      state.xray = mountXray(get('tb-xray'), state.audit, {escape, priced, money});
+      if (state.tool === 'audit' && !state.reviewing) get('tb-x-title').focus({preventScroll: true});
+    }
   }
-  if (pending.narrative) {
-    pending.narrative = false;
-    const narrative = get('tb-narrative-content');
-    if (narrative) narrative.innerHTML = narrativeContents(state.audit);
-  }
+  if (state.tool === 'audit') renderResultActions();
 }
 
 async function runAudit() {
@@ -563,16 +596,14 @@ async function runAudit() {
   scan?.abort();
   const controller = new AbortController();
   scan = controller;
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]);
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(26000)]);
   const submit = auditForm.querySelector('button');
   const progress = get('tb-feed-events');
-  state.url = url;
   state.audit = null;
+  state.xray = null;
   state.selectedFinding = null;
-  state.contact = false;
-  state.email = '';
-  state.consent = false;
-  screen.replaceChildren();
+  auditScreen.replaceChildren();
+  renderResultActions();
   status.textContent = '';
   submit.disabled = true;
   submit.textContent = 'Scanning…';
@@ -581,7 +612,7 @@ async function runAudit() {
   get('tb-feed-count').textContent = '';
   auditStatus.textContent = 'Connecting to your site…';
   feed.hidden = false;
-  track('start');
+  track('start', 'audit');
   try {
     await readAuditStream(url, signal, (type, data) => {
       if (scan !== controller) return;
@@ -589,7 +620,8 @@ async function runAudit() {
       if (type === 'report') {
         state.audit = data;
         state.audit.pending ||= {};
-        track('complete');
+        state.audit.mobileSnapshotPending = Boolean(state.audit.pending.snapshot);
+        track('complete', 'audit');
         feed.hidden = true;
         get('tb-audit-url').readOnly = false;
         submit.disabled = false;
@@ -598,13 +630,15 @@ async function runAudit() {
       } else if (type === 'snapshot' && state.audit) {
         state.audit.overview.snapshot = data;
         state.audit.pending.snapshot = false;
-        get('tb-audit-snapshot').innerHTML = snapshotContents(state.audit);
-      } else if (type === 'narrative' && state.audit) {
-        state.audit.narrative = data;
-        state.audit.pending.narrative = false;
-        get('tb-narrative-content').innerHTML = narrativeContents(state.audit);
-        const preview = screen.querySelector('.tb-handoff pre');
-        if (preview) preview.textContent = summary(true);
+        state.xray?.refreshCapture();
+      } else if (type === 'mobile-snapshot' && state.audit) {
+        state.audit.overview.mobileSnapshot = data;
+        state.audit.mobileSnapshotPending = false;
+        state.xray?.refreshCapture();
+      } else if (type === 'xray' && state.audit) {
+        state.audit.xray = data;
+        state.audit.xrayPending = false;
+        showAuditReport();
       }
     });
     if (scan === controller && !state.audit) throw Error('No scan report was received. Please try again.');
@@ -619,73 +653,73 @@ async function runAudit() {
       submit.disabled = false;
       submit.textContent = 'Scan website';
       get('tb-audit-url').readOnly = false;
-      if (state.audit?.pending) settleAuditExtras(state.audit.pending);
+      if (state.audit) {
+        state.audit.pending.snapshot = false;
+        state.audit.mobileSnapshotPending = false;
+        if (state.audit.xrayPending) {
+          state.audit.xrayPending = false;
+          showAuditReport();
+        } else {
+          state.xray?.refreshCapture();
+        }
+      }
       scan = null;
     }
   }
 }
 
-if (auditForm) {
-  state.tool = 'audit';
-  get('tb-audit-url').value = readTransferredWebsite();
-  auditForm.querySelector('button').disabled = false;
-  auditForm.addEventListener('submit', event => {
-    event.preventDefault();
-    runAudit();
+const pathFromLocation = () => location.hash === '#plan' ? 'plan' : (toolbox.dataset.defaultPath || 'audit');
+choose(pathFromLocation());
+window.addEventListener('hashchange', () => choose(pathFromLocation(), true));
+toolbox.querySelectorAll('[data-start]').forEach(link => {
+  link.addEventListener('click', () => {
+    if (state.tool === link.dataset.start && state.reviewing) closeSummary();
   });
-  get('tb-cancel-scan').addEventListener('click', () => {
-    scan?.abort();
-    get('tb-audit-url').focus();
-  });
-} else {
-  state.url = readTransferredWebsite();
-  const launch = get('tb-choices').querySelector('[data-start="plan"]');
-  launch.disabled = false;
-  launch.addEventListener('click', () => choose('plan'));
-  get('tb-home').addEventListener('click', () => choose(''));
-  if (location.hash === '#plan') choose('plan');
-}
+});
+auditForm.addEventListener('submit', event => {
+  event.preventDefault();
+  runAudit();
+});
+get('tb-cancel-scan').addEventListener('click', () => {
+  scan?.abort();
+  get('tb-audit-url').focus();
+});
 
-screen.addEventListener('input', event => {
-  const {name, value, checked, type} = event.target;
-  if (!(name in state)) return;
+planScreen.addEventListener('input', event => {
+  const {name, value, checked} = event.target;
   if (state[name] instanceof Set) {
     if (checked) state[name].add(value);
     else state[name].delete(value);
-  } else {
-    state[name] = type === 'number' ? Math.min(100, Math.max(0, Number(value))) : type === 'checkbox' ? checked : value;
+  } else if (name === 'extraPages') {
+    state.extraPages = Math.min(100, Math.max(0, Math.trunc(Number(value) || 0)));
+  } else if (['business', 'goal'].includes(name)) {
+    state[name] = value;
   }
-  if (get('tb-live-preview')) get('tb-live-preview').innerHTML = planPreview(false);
+  if (name !== 'business') updateBlueprint();
 });
-screen.addEventListener('click', event => {
+summaryStep.addEventListener('input', event => {
+  const {name, value} = event.target;
+  if (['name', 'email', 'phone', 'note'].includes(name)) {
+    state[name] = value;
+  }
+});
+toolbox.addEventListener('click', event => {
   if (event.target.closest('[data-outbound]')) track('outbound_click');
-  if (event.target.closest('[data-transfer-website]') && state.url) linkWebsiteToOtherTool(state.url);
   const action = event.target.closest('[data-action]')?.dataset.action;
-  if (action === 'back') {
-    state.step--;
-    state.contact = false;
-    render();
+  if (action === 'edit') {
+    closeSummary();
   } else if (action?.startsWith('filter-')) {
     filterAuditChecks(action.slice(7));
   } else if (action?.startsWith('check-')) {
     revealAuditCheck(action.slice(6));
   } else if (action === 'contact' || action?.startsWith('discuss-')) {
     track('contact_click');
-    state.selectedFinding = action.startsWith('discuss-') ? action.slice(8) : null;
-    const existing = screen.querySelector('.tb-handoff');
-    if (existing) {
-      existing.querySelector('pre').textContent = summary(true);
-    } else {
-      state.contact = true;
-      screen.querySelector('#tb-handoff-slot').innerHTML = inquiryForm();
-    }
-    screen.querySelector('[name=email]').focus();
+    if (state.tool === 'plan') track('complete');
+    if (action.startsWith('discuss-')) state.selectedFinding = action.slice(8);
+    openSummary();
   } else if (action === 'print') {
     track('print');
-    const findings = [...screen.querySelectorAll('.tb-check-group:not([open]), .tb-check:not([open])')];
-    for (const finding of findings) finding.open = true;
-    try { window.print(); }
-    finally { for (const finding of findings) finding.open = false; }
+    window.print();
   } else if (action === 'download') {
     const url = URL.createObjectURL(new Blob([summary()], {type: 'text/plain;charset=utf-8'}));
     const link = document.createElement('a');
@@ -698,29 +732,37 @@ screen.addEventListener('click', event => {
     track('download');
   }
 });
-screen.addEventListener('submit', async event => {
+
+summaryStep.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target;
-  if (form.dataset.form === 'plan') {
-    state.step++;
-    if (state.step === 2) track('complete');
-    render();
-    return;
-  }
   const data = new FormData(form);
+  for (const key of ['name', 'email', 'phone', 'note']) state[key] = String(data.get(key) || '');
+  const brief = handoffBrief();
   const delivery = form.querySelector('[data-delivery]');
   const submit = form.querySelector('[type=submit]');
+  if (!brief.name || !brief.email && !brief.phone) {
+    delivery.textContent = 'Enter your name and at least one way for Jacob to reach you.';
+    form.elements[brief.name ? 'email' : 'name'].focus();
+    return;
+  }
+  if (brief.phone && (!/^[+0-9(). -]+$/.test(brief.phone) || brief.phone.replace(/\D/g, '').length < 7)) {
+    delivery.textContent = 'Enter a phone number with at least seven digits.';
+    form.elements.phone.focus();
+    return;
+  }
+  const tool = state.tool;
   submit.disabled = true;
-  delivery.textContent = 'Sending your inquiry…';
+  delivery.textContent = 'Sending your summary…';
   try {
     await post('toolbox-inquiry', {
-      tool: state.tool, summary: summary(true), email: String(data.get('email')).trim(),
+      tool, summary: summary(brief), email: brief.email, brief,
       consent: data.has('consent'), companyWebsite: data.get('companyWebsite'),
     });
-    delivery.textContent = 'Inquiry sent. Jacob will reply to the email address you provided.';
-    track('inquiry_sent');
+    delivery.textContent = 'Summary sent. Jacob will use your contact details to follow up.';
+    track('inquiry_sent', tool);
   } catch (error) {
-    delivery.textContent = error.name === 'TimeoutError' ? 'Delivery could not be confirmed. You can use the contact page to follow up.' : error.message;
+    delivery.textContent = error.name === 'TimeoutError' ? 'Delivery could not be confirmed. Use the contact options below to follow up.' : error.message;
     submit.disabled = false;
   }
 });

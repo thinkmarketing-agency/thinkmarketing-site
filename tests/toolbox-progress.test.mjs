@@ -35,7 +35,9 @@ test('streams actual progress and delivers the checklist before screenshot captu
   const started = new Promise(resolve => { captureStarted = resolve; });
   const handler = createAuditHandler({
     scan: fixtureScan,
-    capture: () => { captureStarted(); return new Promise(resolve => { release = resolve; }); },
+    capture: (_url, _key, _fetch, _signal, device) => {
+      if (device === 'mobile') return Promise.resolve({status: 'unavailable'});
+      captureStarted(); return new Promise(resolve => { release = resolve; }); },
     summarize: async () => ({type: 'scanner', observations: []}),
   });
   const res = response();
@@ -50,7 +52,7 @@ test('streams actual progress and delivers the checklist before screenshot captu
   assert.equal(res.events.at(-1).data.pending.snapshot, true);
   release({status: 'captured', jpeg: 'fixture'});
   await work;
-  assert.deepEqual(res.events.filter(event => event.type !== 'progress').map(event => event.type), ['report','snapshot','done']);
+  assert.deepEqual(res.events.filter(event => event.type !== 'progress').map(event => event.type), ['report','mobile-snapshot','snapshot','done']);
 });
 
 test('keeps the non-streaming response and rejects invalid public scan input before starting', async () => {

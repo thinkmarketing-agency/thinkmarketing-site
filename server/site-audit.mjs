@@ -1,3 +1,4 @@
+import {detectPlatform} from './audit-platform.mjs';
 import {buildInventory, selectInventoryPages, inventoryReport} from './audit-inventory.mjs';
 import {readAuditPage, summarizeAuditPages} from './audit-evidence.mjs';
 import {attrs, readLinks, additionalPages} from './site-links.mjs';
@@ -461,6 +462,7 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
   ]);
   result.siteReview.unavailable = unavailable;
   if (includeInventory) {
+    result.platform = detectPlatform(homepage || page);
     const discovered = buildInventory(origin, page, sitemapUrls, [...pages.values()]);
     result.overview = {
       requestedUrl: target,

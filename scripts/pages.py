@@ -57,12 +57,20 @@ def custom_pages(intro,cta):
     portfolio=intro('Portfolio','Portfolio','Coming soon.')
     portfolio+='<section class="section wrap prose coming-soon"><h2>Our work, in one place.</h2><p>We’re putting together a selection of Think Marketing projects. In the meantime, tell us what you have in mind.</p><a class="button" href="/contact/">Contact Think Marketing</a></section>'
     toolbox=(ROOT/'content/toolbox.html').read_text()
-    public_prices = [
-        {key: item[key] for key in ('id', 'name', 'setup', 'monthly', 'scope')}
-        for item in (essential, booking, next(i for i in CATALOG['items'] if i['id']=='form'))
-    ]
-    price_json = json.dumps(public_prices).replace('<', chr(92) + 'u003c')
+    toolbox_ids = ('essential', 'scheduling', 'form', 'payment', 'analytics', 'crm', 'store',
+                   'existing_embed', 'custom_integration', 'visibility_fixes')
+    price_fields = ('id', 'name', 'setup', 'monthly', 'scope', 'annual', 'price_kind', 'additional_setup',
+                    'requires_any', 'includes', 'readiness', 'available_for_new_projects')
+    packages = json.loads((ROOT/'content/packages.json').read_text())
+    page_limit = next(package['pages'] for package in packages if package['name'] == 'Essential')
+    prices = {'version': CATALOG['version'], 'rules': {'exceptions': CATALOG['rules']['exceptions']},
+              'page_limit': page_limit, 'items': [
+                  {key: item[key] for key in price_fields if key in item}
+                  for item in CATALOG['items'] if item['id'] in toolbox_ids
+              ]}
+    price_json = json.dumps(prices).replace('<', chr(92) + 'u003c')
     toolbox = toolbox.replace('  <script type="module"', f'  <script type="application/json" id="tb-prices">{price_json}</script>\n  <script type="module"')
+    audit = toolbox.replace('id="tb-toolbox"', 'id="tb-toolbox" data-default-path="audit"')
     from pricing_reference import render_reference
     reference=render_reference(intro)
-    return {'portfolio':('Portfolio',portfolio),'toolbox':('Marketing Toolbox',toolbox),'toolbox/audit':('Website audit',(ROOT/'content/toolbox-audit.html').read_text()),'websites':('Website pricing',websites),'about':('About Think Marketing',about),'faq':('Frequently asked questions',faq),'marketing':('Marketing services',marketing),'local-seo':('Local SEO',local),'ai-search-visibility':('AI & search visibility',ai),'estimate-reference':('Assistant reference',reference)}
+    return {'portfolio':('Portfolio',portfolio),'toolbox':('Marketing Toolbox',toolbox),'toolbox/audit':('Website audit',audit),'websites':('Website pricing',websites),'about':('About Think Marketing',about),'faq':('Frequently asked questions',faq),'marketing':('Marketing services',marketing),'local-seo':('Local SEO',local),'ai-search-visibility':('AI & search visibility',ai),'estimate-reference':('Assistant reference',reference)}

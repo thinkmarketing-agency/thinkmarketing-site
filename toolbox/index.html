@@ -37,36 +37,41 @@
             </div>
         </div>
     </header><main id="main"><nav class="breadcrumb wrap" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true"> / </span><span aria-current="page">Marketing Toolbox</span></nav><link rel="stylesheet" href="/assets/toolbox.css">
-<section class="toolbox wrap" aria-labelledby="toolbox-title">
+<section class="toolbox wrap" id="tb-toolbox" aria-labelledby="toolbox-title">
   <div class="tb-hero">
-    <p class="eyebrow">Think Marketing</p>
     <h1 id="toolbox-title">Marketing Toolbox<span>.</span></h1>
-    <p>See what your current website tells customers, or map out what your next website needs. Both tools are free and show your results right away.</p>
+    <p>See what to improve on your website, or plan a new one and see what it could cost.</p>
   </div>
-  <div class="tb-choices" id="tb-choices">
-    <article class="tb-card tb-audit-card">
-      <div class="tb-illustration tb-scan" aria-hidden="true"><div><i></i><i></i><i></i></div><b></b></div>
-      <p class="tb-time">Website &amp; Local Visibility Audit · About 1 min</p>
-      <h2>Check my website</h2>
-      <p>See what customers can learn from your pages, where they can take action, and which discovery signals are worth fixing first.</p>
-      <a class="tb-button" href="/toolbox/audit/">Check my website <span aria-hidden="true"><svg class="link-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 13 13 3M4 3h9v9"/></svg></span></a>
-    </article>
-    <article class="tb-card tb-plan-card">
-      <div class="tb-illustration tb-tree" aria-hidden="true"><i></i><div><b></b><b></b><b></b></div></div>
-      <p class="tb-time">Website Scope &amp; Quote Builder · About 3 min</p>
-      <h2>Plan a website</h2>
-      <p>Build a sitemap, choose what the site should do, and see the build and monthly costs for the published scope.</p>
-      <button class="tb-button" type="button" data-start="plan" disabled>Plan a website <span aria-hidden="true"><svg class="link-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 13 13 3M4 3h9v9"/></svg></span></button>
-    </article>
-  </div>
-  <noscript><p>Enable JavaScript to use the tools. You can also <a href="/websites/">view website pricing</a> or <a href="/contact/">contact Think Marketing</a>.</p></noscript>
+  <nav class="tb-start-switch" aria-label="Starting point">
+    <a id="audit" href="#audit" data-start="audit">I have a website</a>
+    <a id="plan" href="#plan" data-start="plan">I don’t have a website yet</a>
+  </nav>
+  <noscript><p>Enable JavaScript to use the Toolbox. You can also <a href="/websites/">view website pricing</a> or <a href="/contact/">contact Think Marketing</a>.</p></noscript>
   <div id="tb-work" hidden>
-    <button type="button" class="tb-link" id="tb-home">← All tools</button>
-    <div class="tb-progress"><span id="tb-step"></span><progress id="tb-progress" aria-labelledby="tb-step"></progress></div>
-    <div id="tb-screen"></div>
-    <p id="tb-status" class="tb-status" role="status"></p>
+    <section id="tb-audit-path" aria-labelledby="tb-audit-title" hidden>
+      <div class="tb-search-intro">
+        <h2 id="tb-audit-title" tabindex="-1">See your website through a customer’s eyes.</h2>
+        <p>Scan your homepage, preview a clearer first impression, and choose the fixes you want.</p>
+        <form id="tb-audit-form" class="tb-url-search">
+          <label class="tb-sr-only" for="tb-audit-url">Website address</label>
+          <input id="tb-audit-url" name="url" inputmode="url" placeholder="yourbusiness.com" maxlength="512" autocomplete="url" autocapitalize="none" spellcheck="false" required>
+          <button class="tb-button" type="submit">Scan website</button>
+        </form>
+        <p id="tb-status" class="tb-status" role="status"></p>
+      </div>
+      <section id="tb-scan-feed" class="tb-scan-feed" aria-labelledby="tb-scan-feed-heading" hidden>
+        <div class="tb-feed-header"><h3 id="tb-scan-feed-heading">Scanning your site</h3><span id="tb-feed-count"></span></div>
+        <ol id="tb-feed-events"></ol>
+        <p id="tb-feed-current" role="status"></p>
+        <button id="tb-cancel-scan" class="tb-link" type="button">Cancel scan</button>
+      </section>
+      <div id="tb-audit-screen"></div>
+    </section>
+    <div id="tb-plan-screen" hidden></div>
+    <div id="tb-result-actions" hidden></div>
   </div>
-  <script type="application/json" id="tb-prices">[{"id": "essential", "name": "Essential website", "setup": 1995, "monthly": 50, "scope": "Up to 5 pages; 1 minor edit/month; supplied content; standard hosting. Website development payments 50% to start, 50% on completion. Included search foundation: titles/descriptions, crawlable navigation, sitemap, robots/indexability checks, Search Console verification/connection and sitemap submission with client access. Post-launch indexing status check; Google controls indexing and rankings. Existing URL redirects reviewed and agreed before quoting migration work."}, {"id": "scheduling", "name": "Staff scheduling", "setup": 250, "monthly": 35, "scope": "Per staff booking seat: one staff calendar, up to 3 appointment types, standard reminders and website booking integration. Up to 10 minutes configuration support per seat/month. No SMS or team routing. $250 covers the first seat setup; $75 each additional seat in the same project."}, {"id": "form", "name": "Advanced inquiry form", "setup": 300, "monthly": 30, "scope": "One form: up to 10 fields, one conditional branch, 500 submissions/month, basic email delivery; no file uploads. Monthly test and up to 10 minutes configuration support included."}]</script>
+  <section id="tb-summary-step" class="tb-panel tb-summary-step" aria-labelledby="tb-summary-title" hidden></section>
+  <script type="application/json" id="tb-prices">{"version": "2026-11-19-comprehensive-draft", "rules": {"exceptions": ["Advertising spend", "Payment processing/transaction fees", "Taxes", "Premium or high-renewal domains outside the standard allowance", "Optional paid directory placements"]}, "page_limit": 5, "items": [{"id": "essential", "name": "Essential website", "setup": 1995, "monthly": 50, "scope": "Up to 5 pages; 1 minor edit/month; supplied content; standard hosting. Website development payments 50% to start, 50% on completion. Included search foundation: titles/descriptions, crawlable navigation, sitemap, robots/indexability checks, Search Console verification/connection and sitemap submission with client access. Post-launch indexing status check; Google controls indexing and rankings. Existing URL redirects reviewed and agreed before quoting migration work.", "annual": 0, "price_kind": "fixed", "additional_setup": null, "requires_any": [], "includes": [], "readiness": "existing_menu_scope_confirmation_required"}, {"id": "scheduling", "name": "Staff scheduling", "setup": 250, "monthly": 35, "scope": "Per staff booking seat: one staff calendar, up to 3 appointment types, standard reminders and website booking integration. Up to 10 minutes configuration support per seat/month. No SMS or team routing. $250 covers the first seat setup; $75 each additional seat in the same project.", "annual": 0, "price_kind": "fixed", "additional_setup": 75, "requires_any": [], "includes": [], "readiness": "existing_menu_scope_confirmation_required"}, {"id": "form", "name": "Advanced inquiry form", "setup": 300, "monthly": 30, "scope": "One form: up to 10 fields, one conditional branch, 500 submissions/month, basic email delivery; no file uploads. Monthly test and up to 10 minutes configuration support included.", "annual": 0, "price_kind": "fixed", "additional_setup": null, "requires_any": [], "includes": [], "readiness": "existing_menu_scope_confirmation_required"}, {"id": "payment", "name": "Payment or deposit integration", "setup": 300, "monthly": 35, "scope": "One provider; up to 3 fixed-price payment links or deposit options. Monthly test and up to 10 minutes configuration support. Payment processing and transaction fees excluded.", "annual": 0, "price_kind": "fixed", "additional_setup": null, "requires_any": [], "includes": [], "readiness": "existing_menu_scope_confirmation_required"}, {"id": "crm", "name": "CRM lead connection", "setup": 400, "monthly": 50, "scope": "One supported lead connection into an existing client CRM; up to 1,000 automation tasks/month. Connector tooling included; a full CRM subscription is not included. Monthly test and up to 15 minutes support.", "annual": 0, "price_kind": "fixed", "additional_setup": null, "requires_any": [], "includes": [], "readiness": "existing_menu_scope_confirmation_required"}, {"id": "analytics", "name": "Analytics and conversion setup", "setup": 300, "monthly": 0, "scope": "One site, one analytics property and up to 3 conversion events; consent requirements assessed before installation. Standard analytics tooling included.", "annual": 0, "price_kind": "fixed", "additional_setup": null, "requires_any": [], "includes": [], "readiness": "existing_menu_scope_confirmation_required"}, {"id": "store", "name": "Simple online store integration", "setup": 1500, "monthly": 150, "scope": "Additional to base website; up to 10 client-supplied products, one payment provider and standard shipping rules. Includes standard store platform and up to 30 minutes support; no transaction/processing fees. Requirements must be confirmed.", "annual": 0, "price_kind": "from", "additional_setup": null, "requires_any": [], "includes": [], "readiness": "existing_menu_scope_confirmation_required"}, {"id": "visibility_fixes", "name": "Search and AI discoverability improvements", "setup": 450, "monthly": 0, "scope": "Up to 3 agreed technical/information-structure changes across up to 5 existing pages after review. Uses existing or client-supplied material. No content production or guaranteed rankings/recommendations. Additional work requires a scoped quote; the audit itself is not included.", "annual": 0, "price_kind": "from", "additional_setup": null, "requires_any": [], "includes": [], "readiness": "proposed_scope_and_cost_validation_required"}, {"id": "existing_embed", "name": "Install an existing booking or ordering embed", "setup": 75, "monthly": 0, "scope": "Install and test one standard vendor-supplied widget on a compatible website. The customer provides access or embed code and keeps paying the vendor directly. Covers a standard embed from an existing tool such as Square or booking software. An ordinary link in an Essential build is included. Account setup, sourcing, custom styling, code changes, data syncing and workflow support require separate scope.", "annual": 0, "price_kind": "fixed", "additional_setup": null, "requires_any": [], "includes": [], "readiness": "existing_menu_scope_confirmation_required"}, {"id": "custom_integration", "name": "Custom integration or software setup", "setup": null, "monthly": null, "scope": "Individually scoped for software selection or setup outside a listed package, tailored booking or ordering, Square/POS sync, API connections, or custom data flows. Quote implementation and any ongoing care separately. Identify vendor subscriptions and transaction fees separately.", "annual": null, "price_kind": "custom", "additional_setup": null, "requires_any": [], "includes": [], "readiness": "existing_menu_scope_confirmation_required"}]}</script>
   <script type="module" src="/assets/toolbox.mjs"></script>
 </section>
 </main><footer class="footer">
