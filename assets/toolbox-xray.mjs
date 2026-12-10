@@ -86,7 +86,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       <div data-x-slot="visual"></div>
     </section>
     <div class="tb-x-sidebar">
-      <section class="tb-x-card" id="tb-x-inspector" data-x-slot="inspector" aria-label="Customer reaction"></section>
+      <section class="tb-x-card" id="tb-x-inspector" data-x-slot="inspector" aria-label="Customer reaction" aria-live="polite"></section>
       <section class="tb-x-card tb-x-ai" aria-labelledby="tb-x-ai-title">
         <div class="tb-x-section-head"><h3 id="tb-x-ai-title">AI Search Readiness</h3><span class="tb-x-pill" data-x-slot="confidence"></span></div>
         <p class="tb-x-query">${e(search.query_example)}</p>
@@ -129,7 +129,15 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       </div>
       <p class="tb-x-transition-note">Your current site can stay live while we build the new one. You review it first, then we agree on when to switch. Send your roadmap to Jacob to confirm what needs to move and what your starting costs would be.</p>
     </section>
-  </section>`;
+  </section>
+  <section class="tb-x-card tb-x-reaction-popover" id="tb-x-mobile-reaction" data-x-mobile-reaction
+    aria-label="Customer reaction" popover="auto"></section>`;
+
+  const reaction = root.querySelector('[data-x-mobile-reaction]');
+  const mobileReaction = () => matchMedia('(max-width: 800px)').matches && typeof reaction.showPopover === 'function';
+  function dismissReaction() {
+    if (typeof reaction.hidePopover === 'function' && reaction.matches(':popover-open')) reaction.hidePopover();
+  }
 
   const markPressed = (selector, value) => root.querySelectorAll(selector).forEach(button =>
     button.setAttribute('aria-pressed', String(button.getAttribute(selector.slice(1, -1)) === value)));
@@ -138,8 +146,11 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     const mobile = device === 'mobile';
     const snapshot = mobile ? scan.mobileSnapshot : scan.snapshot;
     const captured = imageReady(snapshot);
+    const alternate = mobile ? 'desktop' : 'mobile';
+    const otherCapture = mobile ? scan.snapshot : scan.mobileSnapshot;
     const homepage = report.pages.find(page => page.url === scan.homepageUrl);
     const pending = mobile ? report.mobileSnapshotPending : report.pending?.snapshot;
+    const captureNote = snapshot?.reason === 'timeout' ? 'The live screenshot took too long.' : 'A live screenshot wasn’t available.';
     const size = mobile ? 'width="390" height="844"' : 'width="960" height="570"';
     const body = upgrade ? `<div class="tb-x-hero-preview">
       <div class="tb-x-preview-brand"><i aria-hidden="true"></i><span>${businessLabel}</span></div>
@@ -160,7 +171,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     const pinButton = (pin, index) => {
       const [x, y] = positions[device][pin.zone];
       return `<button type="button" class="tb-x-pin tb-x-${pin.severity}" data-x-pin="${index}"
-        style="--x:${x}%;--y:${y}%" aria-label="${e(pin.pin_label)}" aria-controls="tb-x-inspector" aria-pressed="${index === active}">${index + 1}</button>`;
+        style="--x:${x}%;--y:${y}%" aria-label="${e(pin.pin_label)}" aria-controls="${mobileReaction() ? 'tb-x-mobile-reaction' : 'tb-x-inspector'}" aria-pressed="${index === active}">${index + 1}</button>`;
     };
     const below = pins.findIndex(pin => pin.zone === 'below_fold');
     slot('visual').innerHTML = `<div class="tb-x-frame tb-x-${device}">
@@ -172,7 +183,9 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       ${mobile && !upgrade && below >= 0 ? `<div class="tb-x-below">${pinButton(pins[below], below)}<span>Below the first screen</span></div>` : ''}
     </div>
     ${upgrade ? `<p class="tb-x-caption">Current headline · ${e(hero.current_headline_summary)}</p>` :
-      '<p class="tb-x-caption">Choose a hotspot to explore. Markers show approximate homepage zones.</p>'}`;
+      `<p class="tb-x-caption">Choose a hotspot to explore. Markers show approximate homepage zones.</p>
+        ${!captured && !pending ? `<div class="tb-x-capture-note"><span>${captureNote}</span>
+          ${imageReady(otherCapture) ? `<button type="button" class="tb-secondary" data-x-alternate="${alternate}">See the ${alternate} screenshot</button>` : ''}</div>` : ''}`}`;
     markPins();
   }
 
@@ -186,12 +199,14 @@ export function mountXray(root, report, {escape: e, priced, money}) {
   function inspector() {
     const pin = pins[active];
     const checked = selected.has(pin.recommended_fix_id);
-    slot('inspector').innerHTML = `<p class="tb-x-kicker">Customer reaction · ${zoneNames[pin.zone]}</p>
+    const details = `<p class="tb-x-kicker">Customer reaction · ${zoneNames[pin.zone]}</p>
       <h3>${e(pin.pin_label)}</h3><blockquote>${e(pin.customer_reaction)}</blockquote>
       <p class="tb-x-fix-title">${e(pin.fix_title)}</p>
       <button class="tb-button" type="button" data-x-add aria-pressed="${checked}">
         ${checked ? '✓ Added · Remove fix' : 'Add Fix to My Roadmap (+)'}
       </button>`;
+    slot('inspector').innerHTML = details;
+    reaction.innerHTML = '<button type="button" class="tb-x-popover-close tb-secondary" data-x-dismiss aria-label="Close customer reaction">×</button>' + details;
   }
 
   function updateScope() {
@@ -239,24 +254,32 @@ export function mountXray(root, report, {escape: e, priced, money}) {
   root.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    if (button.dataset.xDevice) {
-      device = button.dataset.xDevice;
+    if (button.dataset.xDevice || button.dataset.xAlternate) {
+      dismissReaction();
+      device = button.dataset.xDevice || button.dataset.xAlternate;
       visual();
+      if (button.dataset.xAlternate) {
+        root.querySelector('[data-x-device="' + device + '"]').focus({preventScroll: true});
+      }
     } else if (button.dataset.xVersion) {
+      dismissReaction();
       upgrade = button.dataset.xVersion === 'upgrade';
       visual();
     } else if (button.hasAttribute('data-x-pin')) {
       active = Number(button.dataset.xPin);
       markPins();
       inspector();
-      if (matchMedia('(max-width: 800px)').matches) {
-        slot('inspector').querySelector('[data-x-add]').focus({preventScroll: true});
-        slot('inspector').scrollIntoView({block: 'nearest'});
+      if (mobileReaction()) {
+        if (!reaction.matches(':popover-open')) reaction.showPopover({source: button});
+        reaction.querySelector('[data-x-add]').focus({preventScroll: true});
       }
+    } else if (button.hasAttribute('data-x-dismiss')) {
+      dismissReaction();
     } else if (button.hasAttribute('data-x-add')) {
+      const inspectorPanel = reaction.contains?.(button) ? reaction : slot('inspector');
       const id = pins[active].recommended_fix_id;
       selectFix(id, !selected.has(id));
-      slot('inspector').querySelector('[data-x-add]').focus({preventScroll: true});
+      inspectorPanel.querySelector('[data-x-add]').focus({preventScroll: true});
     }
   });
   root.addEventListener('change', event => {
@@ -271,6 +294,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
   inspector();
   updateScope();
   return {
+    dismissReaction,
     refreshCapture() {
       const pin = document.activeElement?.dataset.xPin;
       visual();

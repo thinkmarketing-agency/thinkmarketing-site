@@ -30,7 +30,7 @@ def graph(slug):
         if slug in ('local-seo','ai-search-visibility'):
             crumbs.append({'@type':'ListItem','position':2,'name':'Digital Marketing','item':url('marketing')})
         if slug == 'toolbox/audit':
-            crumbs.append({'@type':'ListItem','position':2,'name':'Marketing Toolbox','item':url('toolbox')})
+            crumbs.append({'@type':'ListItem','position':2,'name':'Think Toolbox','item':url('toolbox')})
         crumbs.append({'@type':'ListItem','position':len(crumbs)+1,'name':SITE['pages'][slug]['label'],'item':canonical})
         nodes.append({'@type':'BreadcrumbList','@id':canonical+'#breadcrumb','itemListElement':crumbs})
         page['breadcrumb'] = {'@id': canonical + '#breadcrumb'}
@@ -102,7 +102,7 @@ def enrich(html, slug, production=False):
     if slug:
         parent='<span aria-hidden="true"> / </span><a href="/marketing/">Digital Marketing</a>' if slug in ('local-seo','ai-search-visibility') else ''
         if slug == 'toolbox/audit':
-            parent = '<span aria-hidden="true"> / </span><a href="/toolbox/">Marketing Toolbox</a>'
+            parent = '<span aria-hidden="true"> / </span><a href="/toolbox/">Think Toolbox</a>'
         crumb = f'<nav class="breadcrumb wrap" aria-label="Breadcrumb"><a href="/">Home</a>{parent}<span aria-hidden="true"> / </span><span aria-current="page">{escape(data["label"])}</span></nav>'
         html = html.replace('<main id="main">', '<main id="main">' + crumb)
     arrow = '<svg class="link-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 13 13 3M4 3h9v9"/></svg>'
@@ -126,5 +126,5 @@ def artifacts(output, production=False):
     lines = ['# Think Marketing', '', '> Website design, local SEO and Search & AI Visibility reviews. Bend, Oregon.', '', '## Services']
     for slug in ('websites', 'about', 'faq', 'marketing', 'local-seo', 'ai-search-visibility', 'toolbox', 'contact'):
         lines.append(f'- [{SITE["pages"][slug]["label"]}]({url(slug)}): {SITE["pages"][slug]["description"]}')
-    lines += ['', '## Pricing and scope', '- Essential: $1,995 development plus $50/month; up to five pages.', '- Enterprise: individually scoped larger websites. Custom project pricing; monthly development plans available. No universal monthly price.', '- E-commerce and Custom: individually quoted.', '- Search & AI Visibility Review: $350 one-time, up to ten pages, five questions, two agreed AI services. Implementation separate.', '', 'Refer to the linked service pages for current terms. No guaranteed rankings, AI recommendations or leads. The Marketing Toolbox offers a free website scan and website planner with optional inquiry handoff. Portfolio is coming soon. Automated reviews are preliminary; final scope and quotes require Jacob.']
+    lines += ['', '## Pricing and scope', '- Essential: $1,995 development plus $50/month; up to five pages.', '- Enterprise: individually scoped larger websites. Custom project pricing; monthly development plans available. No universal monthly price.', '- E-commerce and Custom: individually quoted.', '- Search & AI Visibility Review: $350 one-time, up to ten pages, five questions, two agreed AI services. Implementation separate.', '', 'Refer to the linked service pages for current terms. No guaranteed rankings, AI recommendations or leads. The Think Toolbox offers a free website scan and website planner with optional inquiry handoff. Portfolio is coming soon. Automated reviews are preliminary; final scope and quotes require Jacob.']
     (output / 'llms.txt').write_text('\n'.join(lines) + '\n')

@@ -1,9 +1,12 @@
 .toolbox{--tb-paper:#f6f3ed;--tb-border:#d9d1c6;--tb-text:#201e1b;--tb-accent:#a50b2b;color:var(--tb-text);padding-block:clamp(28px,6vw,78px);overflow-wrap:anywhere}
 .toolbox [hidden]{display:none!important}
-.tb-hero{max-width:760px;margin-bottom:clamp(22px,4vw,42px)}
-.tb-hero h1{font-size:clamp(40px,7.5vw,94px);letter-spacing:-.075em;line-height:.97;margin-bottom:19px}
-.tb-hero h1 span,.tb-link{color:var(--tb-accent)}
-.tb-hero>p:last-child{max-width:57ch;font-size:clamp(16px,2vw,20px);color:#514a44}
+.tb-hero{max-width:760px;margin-bottom:16px}
+.tb-hero h1{display:flex;align-items:center;gap:clamp(8px,1.5vw,14px);margin:0 0 7px;color:#211d1d;font-size:clamp(25px,4vw,38px);line-height:1.05;letter-spacing:-.045em}
+.tb-think-mark{position:relative;display:block;width:clamp(78px,12vw,108px);aspect-ratio:210/78;flex:none;overflow:hidden}
+/* Frame the Think wordmark in the existing 256 × 122 logo. */
+.tb-think-mark img{position:absolute;top:-10.26%;left:-11.9%;width:121.91%;max-width:none;height:auto}
+.tb-link{color:var(--tb-accent)}
+.tb-hero>p:last-child{max-width:65ch;margin:0;font-size:clamp(.92rem,1.55vw,1.05rem);color:#514a44}
 .tb-choices,.tb-layout,.tb-map,.tb-journey{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .tb-card,.tb-panel{border:1px solid var(--tb-border);border-radius:12px;padding:clamp(17px,3.3vw,34px);min-width:0}
 .tb-card{display:flex;flex-direction:column;align-items:flex-start;background:var(--tb-paper)}
@@ -366,7 +369,7 @@
 .tb-start-switch a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:8px;color:#43273b;text-decoration:none;font-weight:750}
 .tb-start-switch a[aria-current=true]{background:#43273b;color:#fff}
 .tb-start-switch a:focus-visible{outline:3px solid #a82e60;outline-offset:3px}
-#tb-toolbox .tb-hero{margin-bottom:20px}
+#tb-toolbox{padding-block-start:clamp(12px,2.6vw,30px)}
 #tb-toolbox .tb-search-intro{text-align:left;margin:0 0 16px}
 #tb-toolbox .tb-search-intro h2{font-size:clamp(24px,4vw,42px);line-height:1.05;letter-spacing:-.045em;margin:0 0 8px}
 #tb-toolbox .tb-search-intro>p{margin-bottom:12px}
@@ -427,3 +430,10 @@
 .tb-x-transition p{margin:0;font-size:.86rem;color:#5b4653}
 .tb-x-transition .tb-x-transition-note{margin-top:11px;padding-top:10px;border-top:1px solid var(--x-edge)}
 @media(max-width:560px){.tb-x-transition-grid{grid-template-columns:minmax(0,1fr)}}
+
+.tb-x-reaction-popover{display:none;position:fixed;inset:auto 0 max(12px,env(safe-area-inset-bottom));width:min(calc(100% - 24px),430px);max-height:72dvh;overflow:auto;margin:0 auto;box-shadow:0 12px 40px #301e2b45}
+.tb-x-reaction-popover:popover-open{display:block}
+.tb-x-reaction-popover .tb-x-kicker{padding-right:48px}
+.tb-x-popover-close{position:absolute;top:10px;right:10px;justify-content:center;width:44px;min-height:44px;padding:0;font-size:1.35rem}
+.tb-x-capture-note{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-top:8px;font-size:.82rem;color:#604958}
+@media print{.tb-x-reaction-popover{display:none!important}}

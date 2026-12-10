@@ -39,6 +39,10 @@
   ],
   "redirects": [{"source": "/ask-jasper/", "destination": "/toolbox/", "permanent": true}],
   "functions": {
+    "api/toolbox-audit.mjs": {
+      "maxDuration": 40,
+      "includeFiles": "content/{site,packages,faq,catalog}.json"
+    },
     "api/*.mjs": {
       "includeFiles": "content/{site,packages,faq,catalog}.json"
     }

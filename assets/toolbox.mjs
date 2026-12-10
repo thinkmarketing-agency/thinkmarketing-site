@@ -61,8 +61,14 @@ const field = (label, key, placeholder = '', required = false) =>
 const checkbox = (key, value, label) =>
   `<label class="tb-option"><input type="checkbox" name="${key}" value="${escape(value)}" ${state[key].has(value) ? 'checked' : ''}><span>${escape(label)}</span></label>`;
 
+function focusAtTop(id) {
+  get(id).focus({preventScroll: true});
+  window.scrollTo({top: 0, behavior: 'instant'});
+}
+
 function choose(tool, focus = false) {
   if (state.tool === tool) return;
+  state.xray?.dismissReaction();
   state.tool = tool;
   closeSummary(false);
   if (tool === 'plan' && !planScreen.firstElementChild) renderBlueprint();
@@ -73,7 +79,7 @@ function choose(tool, focus = false) {
     else link.removeAttribute('aria-current');
   }
   renderResultActions();
-  if (focus) get(tool === 'plan' ? 'tb-plan-title' : 'tb-audit-title').focus({preventScroll: true});
+  if (focus) focusAtTop(tool === 'plan' ? 'tb-plan-title' : 'tb-audit-title');
   if (tool === 'plan') track('start');
 }
 
@@ -446,6 +452,7 @@ function briefPreview(brief) {
 }
 
 function openSummary() {
+  state.xray?.dismissReaction();
   state.reviewing = true;
   work.hidden = true;
   summaryStep.hidden = false;
@@ -478,14 +485,14 @@ function openSummary() {
         </div>
       </form>
     </div>`;
-  get('tb-summary-title').focus();
+  focusAtTop('tb-summary-title');
 }
 
 function closeSummary(focus = true) {
   state.reviewing = false;
   summaryStep.hidden = true;
   work.hidden = false;
-  if (focus) get('tb-result-actions').querySelector('[data-action="contact"]')?.focus();
+  if (focus) focusAtTop(state.tool === 'plan' ? 'tb-plan-title' : (state.xray ? 'tb-x-title' : 'tb-audit-title'));
 }
 
 let scan;
@@ -597,7 +604,7 @@ async function runAudit() {
   scan?.abort();
   const controller = new AbortController();
   scan = controller;
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(26000)]);
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(36000)]);
   const submit = auditForm.querySelector('button');
   const progress = get('tb-feed-events');
   state.audit = null;
@@ -621,7 +628,7 @@ async function runAudit() {
       if (type === 'report') {
         state.audit = data;
         state.audit.pending ||= {};
-        state.audit.mobileSnapshotPending = Boolean(state.audit.pending.snapshot);
+        state.audit.mobileSnapshotPending = Boolean(state.audit.pending.snapshot && !state.audit.overview.mobileSnapshot);
         track('complete', 'audit');
         feed.hidden = true;
         get('tb-audit-url').readOnly = false;
@@ -673,8 +680,13 @@ const pathFromLocation = () => location.hash === '#plan' ? 'plan' : (toolbox.dat
 choose(pathFromLocation());
 window.addEventListener('hashchange', () => choose(pathFromLocation(), true));
 toolbox.querySelectorAll('[data-start]').forEach(link => {
-  link.addEventListener('click', () => {
-    if (state.tool === link.dataset.start && state.reviewing) closeSummary();
+  link.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const path = link.dataset.start;
+    if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+    if (state.tool !== path) choose(path, true);
+    else if (state.reviewing) closeSummary();
   });
 });
 auditForm.addEventListener('submit', event => {
