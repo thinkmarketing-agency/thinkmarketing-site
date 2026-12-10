@@ -77,7 +77,7 @@ test('X-Ray submits screenshot evidence with a strict schema and falls back on u
       const body = JSON.parse(request.body);
       assert.equal(body.text.format.type, 'json_schema');
       assert.equal(body.text.format.strict, true);
-    assert.match(body.instructions, /"detected_platform":"wordpress","has_page_builder":true/);
+      assert.match(body.instructions, /"detected_platform":"wordpress","has_page_builder":true/);
       assert.equal(body.store, false);
       assert.deepEqual(body.input[0].content.filter(item => item.type === 'input_image'),
         [{type: 'input_image', image_url: 'data:image/jpeg;base64,' + desktop.jpeg, detail: 'low'}]);
@@ -92,6 +92,43 @@ test('X-Ray submits screenshot evidence with a strict schema and falls back on u
     ...assessment, platform_insight: {...assessment.platform_insight, detected_platform: 'wix'},
   })), fallback);
   assert.deepEqual(await summarizeXray(report, rubric, options({...assessment, first_impression_verdict: 'one '.repeat(19)})), fallback);
+});
+
+
+test('uses homepage evidence to write a concrete hero without OpenAI and repair model placeholders', async () => {
+  const url = 'https://seversonplumbers.com/';
+  const report = await auditSite(url, AbortSignal.timeout(1600), async address => {
+    const homepage = address === url;
+    return {
+      url: address, status: homepage ? 200 : 404, headers: {'content-type': 'text/html'},
+      text: homepage ? '<title>Plumbing Bend, Oregon | Severson Plumbing Since 1977</title>' +
+        '<meta property="og:site_name" content="Severson Plumbing">' +
+        '<main><h1>Plumbing Services in Bend, Oregon</h1>' +
+        '<p>Residential and commercial plumbing throughout Central Oregon.</p>' +
+        '<a href="/contact-us/">Request Service</a></main>' : '',
+    };
+  }, {includeInventory: true});
+  const rubric = auditRubric(report);
+  const fallback = await summarizeXray(report, rubric);
+  assert.equal(fallback.business_name, 'Severson Plumbing');
+  assert.equal(fallback.detected_industry, 'Plumbing');
+  assert.equal(fallback.detected_location, 'Bend, Oregon');
+  assert.deepEqual(fallback.hero_rewrite, {
+    current_headline_summary: 'Plumbing Services in Bend, Oregon',
+    upgraded_headline: 'Plumbing services in Bend, Oregon',
+    upgraded_subheadline: 'Residential and commercial plumbing throughout Central Oregon.',
+    upgraded_cta_text: 'Request Plumbing Service',
+  });
+  const invalid = {...fallback, clarity_score: 6.5, hero_rewrite: {
+    ...fallback.hero_rewrite, upgraded_headline: '[Main service] in [City]',
+    upgraded_subheadline: 'Describe what customers can expect when they reach out.',
+    upgraded_cta_text: 'Request [Service]',
+  }, ai_search_simulation: {...fallback.ai_search_simulation, query_example: 'Who offers [main service]?'}};
+  const result = await summarizeXray(report, rubric, {key: 'fixture', fetchModel: async () =>
+    Response.json({status: 'completed', output: [{content: [{type: 'output_text', text: JSON.stringify(invalid)}]}]})});
+  assert.equal(result.clarity_score, 6.5);
+  assert.deepEqual(result.hero_rewrite, fallback.hero_rewrite);
+  assert.equal(result.ai_search_simulation.query_example, fallback.ai_search_simulation.query_example);
 });
 
 

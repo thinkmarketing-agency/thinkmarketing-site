@@ -85,7 +85,7 @@ shutil.copyfile(ROOT/'content/estimator.mjs', reference/'estimator.mjs')
 for retired in ('assets/js/jasper.mjs','assets/js/estimator.mjs','assets/jasper.css','assets/jasper-chat.mjs'):
     (OUTPUT/retired).unlink(missing_ok=True)
 if args.production:
-    for name in ('toolbox.css','toolbox.mjs','toolbox-xray.mjs','toolbox-blueprint.mjs'):
+    for name in ('toolbox.css','toolbox.mjs','toolbox-xray.mjs','toolbox-blueprint.mjs','toolbox-xray-copy.mjs'):
         (OUTPUT/'assets').mkdir(exist_ok=True)
         shutil.copyfile(ROOT/'assets'/name, OUTPUT/'assets'/name)
     for name in ('home.css', 'styles.css'):

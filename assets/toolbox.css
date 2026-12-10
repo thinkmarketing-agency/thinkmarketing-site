@@ -242,15 +242,19 @@
 }
 
 .tb-xray{--x-ink:#231b21;--x-wine:#8d193d;--x-paper:#fbf7f4;--x-edge:#e5d9dd;--x-green:#146548;display:grid;gap:20px;color:var(--x-ink)}
-.tb-x-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:20px;padding:clamp(20px,4vw,42px);border-radius:19px;background:radial-gradient(ellipse at 82% 0,#743351,transparent 58%),#301e2b;color:#fff}
+.tb-x-head{--x-on-dark:#f8fafc;--x-secondary-dark:#e2e8f0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:20px;padding:clamp(20px,4vw,42px);border-radius:19px;background:radial-gradient(ellipse at 82% 0,#5c2945,transparent 58%),#301e2b;color:var(--x-on-dark)}
 .tb-x-kicker{margin:0 0 8px;font-size:.74rem;font-weight:800;letter-spacing:.095em;text-transform:uppercase;color:var(--x-wine)}
-.tb-x-head .tb-x-kicker{color:#ffb9cf}
-.tb-x-head h2{font-size:clamp(27px,4.6vw,56px);line-height:1.02;letter-spacing:-.05em;margin:0 0 7px}
-.tb-x-url{color:#ffd9e4;font-size:.84rem;text-underline-offset:3px}
-.tb-x-verdict{font-size:clamp(16px,2.3vw,24px);line-height:1.35;margin:12px 0 0}
+.tb-x-head .tb-x-kicker{color:#ffe4ef}
+.tb-x-head :focus-visible{outline-color:#ffd9e4}
+.tb-x-identity{min-width:0;container-type:inline-size}
+.tb-x-head h2{color:var(--x-on-dark);overflow-wrap:anywhere;word-break:normal;font-size:clamp(27px,4.6vw,56px);line-height:1.02;letter-spacing:-.05em;margin:0 0 7px}
+.tb-x-head h2.tb-x-domain-title{font-size:clamp(1.17rem,8.3cqi,2.8rem);letter-spacing:-.035em}
+.tb-x-domain-tail{white-space:nowrap}
+.tb-x-url{overflow-wrap:anywhere;color:#ffd9e4;font-size:.84rem;text-underline-offset:3px}
+.tb-x-head .tb-x-verdict{color:var(--x-secondary-dark);font-size:clamp(16px,2.3vw,24px);line-height:1.35;margin:12px 0 0}
 .tb-x-gauge{display:grid;place-items:center;width:clamp(86px,13vw,132px);aspect-ratio:1;border-radius:50%;background:conic-gradient(#ff9ebc var(--score),#654758 0);padding:6px;text-align:center}
 .tb-x-gauge div{width:100%;height:100%;border-radius:50%;background:#42263a;display:grid;place-content:center}
-.tb-x-gauge strong{font-size:clamp(15px,2.4vw,24px);white-space:nowrap}
+.tb-x-gauge strong{color:var(--x-on-dark);font-size:clamp(15px,2.4vw,24px);white-space:nowrap}
 .tb-x-gauge span{font-size:.69rem;color:#ffd9e4}
 .tb-x-grid,.tb-x-road-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:16px;align-items:start}
 .tb-x-sidebar{display:grid;gap:16px;min-width:0}
@@ -267,17 +271,26 @@
 .tb-x-browser i{width:6px;height:6px;border-radius:50%;background:#f7a1be;box-shadow:8px 0 #a87388;flex:none}
 .tb-x-viewport{position:relative;isolation:isolate;background:#f4e9ee}
 .tb-x-viewport img{display:block;width:100%;height:auto}
-.tb-x-hero-preview,.tb-x-wire{min-height:clamp(240px,30vw,420px);padding:clamp(18px,4vw,48px);display:grid;align-content:center;justify-items:start;gap:11px}
+.tb-x-browser-address{min-width:0;overflow-wrap:anywhere}
+.tb-x-wire{min-height:clamp(240px,30vw,420px);padding:clamp(18px,4vw,48px);display:grid;align-content:center;justify-items:start;gap:11px;color:#5a4351;background:repeating-linear-gradient(135deg,#fbf4f7,#fbf4f7 13px,#f7edf2 13px,#f7edf2 14px)}
 .tb-x-mobile .tb-x-wire{min-height:0;aspect-ratio:390/844}
-.tb-x-mobile .tb-x-hero-preview{min-height:clamp(320px,95vw,480px)}
-.tb-x-wire{color:#5a4351;background:repeating-linear-gradient(135deg,#fbf4f7,#fbf4f7 13px,#f7edf2 13px,#f7edf2 14px)}
 .tb-x-wire i{height:8px;width:60%;border-radius:8px;background:#dfcbd6}
 .tb-x-wire i:last-child{width:35%}
-.tb-x-hero-preview{background:radial-gradient(ellipse at 85% 20%,#753859,transparent 65%),#372337;color:white}
-.tb-x-hero-preview span,.tb-x-wire span{font-size:.78rem;font-weight:800}
-.tb-x-hero-preview strong,.tb-x-wire strong{font-size:clamp(21px,3.1vw,44px);line-height:1.06;letter-spacing:-.035em}
-.tb-x-hero-preview p,.tb-x-wire p{margin:0;font-size:.91rem}
-.tb-x-hero-preview b{margin-top:8px;padding:9px 13px;background:#ffc3d3;color:#42162e;border-radius:8px;font-size:.89rem}
+.tb-x-wire span{font-size:.78rem;font-weight:800}
+.tb-x-wire strong{font-size:clamp(21px,3.1vw,44px);line-height:1.06;letter-spacing:-.035em}
+.tb-x-wire p{color:#5a4351;margin:0;font-size:.91rem}
+.tb-x-hero-preview{min-width:0;min-height:clamp(280px,32vw,450px);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;background:radial-gradient(ellipse at 100% 4%,#f4dce6,transparent 62%),#f8fafc;color:#0f172a;overflow-wrap:anywhere}
+.tb-x-preview-brand{display:flex;align-items:center;gap:10px;min-width:0;padding:13px clamp(16px,3.4vw,42px);border-bottom:1px solid #e4cdda;background:#ffffffb8;color:#471c36;font-weight:800;font-size:.84rem;line-height:1.35}
+.tb-x-preview-brand span{min-width:0}
+.tb-x-preview-brand .tb-x-domain-tail{white-space:nowrap}
+.tb-x-preview-brand i{width:12px;height:12px;flex:none;border-radius:3px;background:#8d193d;transform:rotate(-10deg)}
+.tb-x-preview-content{align-self:center;min-width:0;padding:clamp(22px,4.6vw,54px) clamp(16px,3.4vw,42px)}
+.tb-x-preview-content .tb-x-preview-kicker{margin:0 0 10px;color:#801535;font-size:.72rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+.tb-x-preview-content h4{margin:0;max-width:22ch;color:#0f172a;font-size:clamp(27px,4.05vw,56px);line-height:1.06;letter-spacing:-.048em;text-wrap:balance}
+.tb-x-preview-content .tb-x-preview-description{max-width:49ch;margin:12px 0 0;color:#334155;font-size:clamp(.93rem,1.45vw,1.12rem);line-height:1.5}
+.tb-x-preview-cta{display:inline-block;max-width:100%;margin-top:17px;padding:10px 14px;border-radius:8px;background:#8d193d;color:#fff;font-size:.88rem;font-weight:800;line-height:1.35}
+.tb-x-mobile .tb-x-hero-preview{min-height:clamp(300px,92vw,430px)}
+.tb-x-mobile .tb-x-preview-content h4{font-size:clamp(24px,7vw,33px)}
 .tb-x-pin{position:absolute;left:clamp(24px,var(--x),calc(100% - 24px));top:clamp(24px,var(--y),calc(100% - 24px));transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;border:2px solid white;background:#492b40;color:#fff;cursor:pointer;font-weight:850;font-size:1.05rem;box-shadow:0 0 0 4px #492b4050}
 .tb-x-pin.tb-x-critical{background:#a91d3d;box-shadow:0 0 0 4px #a91d3d60}
 .tb-x-pin.tb-x-warning{background:#874710;box-shadow:0 0 0 4px #87471060}
@@ -324,7 +337,9 @@
 .tb-x-below{position:relative;display:flex;align-items:center;gap:10px;padding:5px 10px;color:#f7dbe5;background:#433143;font-size:.76rem}
 .tb-x-below .tb-x-pin{position:static;transform:none;flex:none}
 @media print{
- .tb-x-head{background:white;color:black;border:1px solid #ddd}
+ .tb-x-head{--x-on-dark:#0f172a;--x-secondary-dark:#334155;background:white;color:var(--x-on-dark);border:1px solid #ddd}
+ .tb-x-gauge div{background:#f8fafc}
+ .tb-x-gauge span{color:var(--x-secondary-dark)}
  .tb-x-head .tb-x-kicker,.tb-x-url{color:black}
  .tb-x-switch,.tb-x-pin,.tb-x-fix input,[data-x-add]{display:none}
  .tb-x-card{break-inside:avoid}
@@ -332,10 +347,10 @@
 
 .tb-x-head:has(.tb-x-platform){grid-template-columns:minmax(0,1.2fr) auto minmax(0,1fr)}
 .tb-x-platform{align-self:stretch;min-width:0;border:1px solid #a67c95;border-radius:13px;background:#fff1f812;padding:clamp(12px,2vw,19px)}
-.tb-x-platform-label{display:flex;gap:5px 10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:.74rem;font-weight:750;color:#ffd9e4}
-.tb-x-platform h3{margin:0 0 5px;color:inherit;font-size:clamp(17px,2vw,22px);letter-spacing:-.02em;line-height:1.2}
-.tb-x-platform p{margin:0 0 8px;line-height:1.45;font-size:.86rem}
-.tb-x-platform>strong{color:#ffc4d8;font-size:.78rem}
+.tb-x-platform-label{display:flex;gap:5px 10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:.74rem;font-weight:750;color:#ffe9f0}
+.tb-x-platform h3{margin:0 0 5px;color:var(--x-on-dark);font-size:clamp(17px,2vw,22px);letter-spacing:-.02em;line-height:1.2}
+.tb-x-platform p{color:var(--x-secondary-dark);margin:0 0 8px;line-height:1.45;font-size:.86rem}
+.tb-x-platform>strong{color:#ffe4ef;font-size:.78rem}
 .tb-x-rebuild{padding:11px 12px;margin:10px 0 14px;border:1px solid #d6b7c6;border-radius:8px;background:#fff6fa;font-size:.83rem}
 .tb-x-rebuild p{margin:0 0 7px}
 .tb-x-rebuild a{color:var(--x-wine);font-weight:750;text-underline-offset:3px}

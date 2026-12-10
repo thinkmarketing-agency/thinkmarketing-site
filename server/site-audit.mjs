@@ -155,7 +155,7 @@ function collectRubricEvidence(source, url, metadata) {
     mainExcerpts: excerpts(readable, 28),
     footerExcerpts: excerpts(footer, 12),
     mainLinks: linkRecords(readable, 32), navigationLinks: linkRecords(nav, 24),
-    forms, metaDescription: metadata.description, jsonLd: metadata.jsonLd,
+    forms, siteName: metadata.siteName, metaDescription: metadata.description, jsonLd: metadata.jsonLd,
   };
 }
 
@@ -177,6 +177,7 @@ export function inspectHtml(source, headers = {}) {
   return {
     title: clean(markup.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1]),
     description: clean(meta.find(tag => /^description$/i.test(tag.name))?.content),
+    siteName: clean(meta.find(tag => /^og:site_name$/i.test(tag.property))?.content, 120),
     canonical: clean(links.find(tag => /(?:^|\s)canonical(?:\s|$)/i.test(tag.rel))?.href),
     h1: h1.slice(0, 5), h1Count: h1.length,
     visibleCopySample: clean(markup.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1]),

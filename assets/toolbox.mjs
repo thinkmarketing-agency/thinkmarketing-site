@@ -1,3 +1,4 @@
+import {plainXrayCopy} from './toolbox-xray-copy.mjs';
 import {formatRoadmap, mountXray} from './toolbox-xray.mjs';
 import {capabilityOptions, goalOptions, pageOptions, quoteBlueprint} from './toolbox-blueprint.mjs';
 
@@ -423,7 +424,7 @@ function renderResultActions() {
 function briefPreview(brief) {
   const existing = brief.starting_path === 'existing_website';
   const items = existing ? brief.selected_fixes : brief.requested_capabilities;
-  const platform = state.audit?.xray?.platform_insight?.display_name;
+  const platform = plainXrayCopy(state.audit?.xray?.platform_insight?.display_name);
   const {estimate: costs} = brief;
   return `<div class="tb-brief-preview">
     <p class="tb-x-kicker">${existing ? 'I have a website' : 'I don’t have a website yet'}</p>

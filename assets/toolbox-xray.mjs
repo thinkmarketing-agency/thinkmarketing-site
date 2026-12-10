@@ -1,3 +1,5 @@
+import {plainXrayCopy, repairXrayCopy} from './toolbox-xray-copy.mjs';
+
 const phases = ['Phase 1 · Core Foundation', 'Phase 2 · Growth & AI Visibility'];
 const addOns = [
   ['form', 'Give customers a guided way to explain what they need.', 0],
@@ -17,11 +19,27 @@ const zoneNames = {navigation: 'Navigation', hero_headline: 'Main offer', primar
 const imageReady = image => image?.status === 'captured' && /^[a-z0-9+/]+=*$/i.test(image.jpeg);
 const scoreText = score => score === null ? 'Unscored' : Number(score.toFixed(1)) + ' / 10';
 
+function hostLabel(host, escape) {
+  const tail = host.match(/[a-z\d-]{1,5}\.[a-z\d-]{1,15}$/i)?.[0];
+  if (!tail) return escape(host);
+  return escape(host.slice(0, -tail.length)) + '<span class="tb-x-domain-tail">' + escape(tail) + '</span>';
+}
+
 export function mountXray(root, report, {escape: e, priced, money}) {
-  const xray = report.xray;
-  const selected = new Set();
   const scan = report.overview;
-  const {visual_pins: pins, hero_rewrite: hero, ai_search_simulation: search, platform_insight: platform} = xray;
+  const xray = repairXrayCopy(report.xray, report.pages, scan);
+  const selected = new Set();
+  const {hero_rewrite: hero, ai_search_simulation: search, platform_insight: platform} = xray;
+  const pins = xray.visual_pins.map(pin => ({
+    ...pin,
+    pin_label: plainXrayCopy(pin.pin_label, zoneNames[pin.zone]),
+    customer_reaction: plainXrayCopy(pin.customer_reaction, 'I want to know what to do next.'),
+    fix_title: plainXrayCopy(pin.fix_title, 'Make the ' + zoneNames[pin.zone].toLowerCase() + ' clearer'),
+  }));
+  const address = new URL(scan.loadedUrl);
+  const displayHost = address.hostname.replace(/^www\./, '');
+  const domainTitle = xray.business_name.toLowerCase() === displayHost.toLowerCase();
+  const businessLabel = domainTitle ? hostLabel(displayHost, e) : e(xray.business_name);
   const rebuild = platform?.detected_platform === 'wordpress' && platform.recommended_path === 'full_modern_rebuild';
   const essential = priced.get('essential');
   const formatPrice = price => `From ${money.format(price.setup)}${price.monthly ? ' + ' + money.format(price.monthly) + '/mo' : ' one-time'}`;
@@ -41,17 +59,18 @@ export function mountXray(root, report, {escape: e, priced, money}) {
   const selectedItems = () => items.filter(item => selected.has(item.id));
 
   root.innerHTML = `<header class="tb-x-head">
-    <div><p class="tb-x-kicker">Site X-Ray</p><h2 id="tb-x-title" tabindex="-1">${e(xray.business_name)}</h2>
-      <a class="tb-x-url" href="${e(scan.loadedUrl)}" target="_blank" rel="noopener noreferrer">${e(scan.loadedUrl)}</a>
-      <p class="tb-x-verdict">${e(xray.first_impression_verdict)}</p>
+    <div class="tb-x-identity"><p class="tb-x-kicker">Site X-Ray</p>
+      <h2 id="tb-x-title" class="${domainTitle ? 'tb-x-domain-title' : ''}" tabindex="-1">${businessLabel}</h2>
+      <a class="tb-x-url" href="${e(scan.loadedUrl)}" target="_blank" rel="noopener noreferrer">${hostLabel(displayHost, e)}${address.pathname === '/' ? '' : '<wbr>' + e(address.pathname)}</a>
+      <p class="tb-x-verdict">${e(plainXrayCopy(xray.first_impression_verdict, 'See where customers may need a clearer next step.'))}</p>
     </div>
     <div class="tb-x-gauge" style="--score:${(xray.clarity_score ?? 0) * 10}%">
       <div><strong>${scoreText(xray.clarity_score)}</strong><span>Clarity score</span></div>
     </div>
     ${platform ? `<section class="tb-x-platform" aria-labelledby="tb-x-platform-title">
-      <div class="tb-x-platform-label"><span>Platform &amp; Value Insight</span><span class="tb-x-pill">${e(platform.display_name)}</span></div>
-      <h3 id="tb-x-platform-title">${e(platform.headline)}</h3>
-      <p>${e(platform.owner_takeaway)}</p>
+      <div class="tb-x-platform-label"><span>Platform &amp; Value Insight</span><span class="tb-x-pill">${e(plainXrayCopy(platform.display_name, 'Platform unconfirmed'))}</span></div>
+      <h3 id="tb-x-platform-title">${e(plainXrayCopy(platform.headline, 'Make the next step easier'))}</h3>
+      <p>${e(plainXrayCopy(platform.owner_takeaway, 'Start with a clearer offer and a simpler way for customers to get in touch.'))}</p>
       <strong>${e(pathLabels[platform.recommended_path])}</strong>
     </section>` : ''}
   </header>
@@ -123,12 +142,17 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     const pending = mobile ? report.mobileSnapshotPending : report.pending?.snapshot;
     const size = mobile ? 'width="390" height="844"' : 'width="960" height="570"';
     const body = upgrade ? `<div class="tb-x-hero-preview">
-      <span>${e(xray.business_name)}</span><strong>${e(hero.upgraded_headline)}</strong>
-      <p>${e(hero.upgraded_subheadline)}</p><b>${e(hero.upgraded_cta_text)}</b>
+      <div class="tb-x-preview-brand"><i aria-hidden="true"></i><span>${businessLabel}</span></div>
+      <div class="tb-x-preview-content">
+        <p class="tb-x-preview-kicker">Homepage concept</p>
+        <h4>${e(hero.upgraded_headline)}</h4>
+        <p class="tb-x-preview-description">${e(hero.upgraded_subheadline)}</p>
+        <span class="tb-x-preview-cta">${e(hero.upgraded_cta_text)}</span>
+      </div>
     </div>` : captured ? `<img src="data:image/jpeg;base64,${snapshot.jpeg}" alt="${device} homepage capture" ${size}>` :
       `<div class="tb-x-wire"><span>${pending ? 'Capturing homepage…' : 'Homepage wireframe'}</span>
-        <strong>${e(homepage?.content?.headline || hero.current_headline_summary)}</strong>
-        ${homepage?.content?.intro ? `<p>${e(homepage.content.intro.slice(0, 140))}</p>` : ''}
+        <strong>${e(plainXrayCopy(homepage?.content?.headline, hero.current_headline_summary))}</strong>
+        ${plainXrayCopy(homepage?.content?.intro) ? `<p>${e(plainXrayCopy(homepage.content.intro).slice(0, 140))}</p>` : ''}
         <i aria-hidden="true"></i><i aria-hidden="true"></i>
       </div>`;
     markPressed('[data-x-device]', device);
@@ -140,7 +164,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     };
     const below = pins.findIndex(pin => pin.zone === 'below_fold');
     slot('visual').innerHTML = `<div class="tb-x-frame tb-x-${device}">
-      <div class="tb-x-browser"><i aria-hidden="true"></i>${e(new URL(scan.homepageUrl || scan.loadedUrl).hostname)}</div>
+      <div class="tb-x-browser"><i aria-hidden="true"></i><span class="tb-x-browser-address">${hostLabel(new URL(scan.homepageUrl || scan.loadedUrl).hostname, e)}</span></div>
       <div class="tb-x-viewport">${body}
         ${upgrade ? '' : pins.map((pin, index) => mobile && index === below ? '' : pinButton(pin, index)).join('')}
       </div>

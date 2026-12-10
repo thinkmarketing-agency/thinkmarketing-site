@@ -1,3 +1,4 @@
+import {containsXrayBrackets, inferXrayCopy, repairXrayCopy} from '../assets/toolbox-xray-copy.mjs';
 import {defaultPlatformInsight, platformNames} from './audit-platform.mjs';
 
 function summaryContext(report, rubric) {
@@ -111,7 +112,7 @@ function validValue(schema, value) {
 
 function fallbackXray(report) {
   const homepage = report.siteReview?.pages.find(page => page.url === report.overview?.homepageUrl);
-  const name = new URL(report.overview?.homepageUrl || report.overview?.loadedUrl || report.inspectedUrl).hostname.replace(/^www\./, '');
+  const copy = inferXrayCopy(report.siteReview?.pages || [], report.overview || {loadedUrl: report.inspectedUrl || report.requestedUrl});
   const headline = homepage?.content?.headline || homepage?.title;
   const coverage = homepage?.raw?.context?.coverage?.[0]?.text;
   const hasContact = (homepage?.raw?.mainLinks || []).some(link => /contact|book|quote|call|estimate/i.test(link.label));
@@ -119,7 +120,7 @@ function fallbackXray(report) {
   const makePin = (zone, severity, pin_label, customer_reaction, fix_title) =>
     ({id: zone, zone, severity, pin_label, customer_reaction, recommended_fix_id: zone, fix_title});
   return {
-    business_name: name, detected_industry: 'Industry unconfirmed', detected_location: 'Local service area unconfirmed',
+    ...copy,
     clarity_score: score,
     platform_insight: defaultPlatformInsight(report.platform),
     first_impression_verdict: homepage ? 'I want to know what you offer, whether you serve me, and what I should do next.'
@@ -132,19 +133,6 @@ function fallbackXray(report) {
       makePin('trust_proof', 'opportunity', 'Show Local Proof',
         'I’d like to see a real example before reaching out.', 'Show verified reviews or recent work'),
     ],
-    hero_rewrite: {
-      current_headline_summary: headline || 'Homepage headline unavailable',
-      upgraded_headline: '[Main service] for customers in [service area]',
-      upgraded_subheadline: 'Describe what customers can expect when they reach out.',
-      upgraded_cta_text: 'Ask about our services',
-    },
-    ai_search_simulation: {
-      query_example: 'Who offers [main service] in [service area]?',
-      current_ai_confidence: homepage && coverage ? 'medium' : 'low',
-      current_ai_snippet: 'I’d check what services this business offers and where before recommending it.',
-      missing_signals: ['Main service and area', 'Verified customer proof'],
-      upgraded_ai_snippet: 'For [main service] in [service area], this business explains what it offers and how to get started.',
-    },
   };
 }
 
@@ -155,7 +143,7 @@ export async function summarizeXray(report, rubric, {key, model, desktop, mobile
   const homepage = report.siteReview?.pages.find(page => page.url === report.overview.homepageUrl);
   if (homepage?.raw) {
     context.homepage = {
-      title: homepage.title, description: homepage.raw.metaDescription,
+      siteName: homepage.raw.siteName, title: homepage.title, description: homepage.raw.metaDescription,
       excerpt: homepage.raw.mainExcerpts?.slice(0, 8),
       navigation: homepage.raw.navigationLinks?.slice(0, 8).map(link => link.label),
       coverage: homepage.raw.context?.coverage?.slice(0, 3),
@@ -191,7 +179,8 @@ export async function summarizeXray(report, rubric, {key, model, desktop, mobile
           'Write a concise Platform Insight in business language. Explain concrete tradeoffs in customer experience, ease of making changes, and ownership costs without claiming to know the owner’s spend, site speed, or maintenance burden.',
           'Prefer conversion_and_ai_upgrade when the existing setup can support the fixes. Recommend full_modern_rebuild only when concrete findings suggest that fixing the existing site would not serve the owner well. A platform or editor name alone is insufficient.',
           'For a rebuild, identify foundational work to make the next action clear before adding growth work. For an upgrade, suggest focused changes the owner can make on the current site.',
-          'Write a concise hero with a supported value proposition and clear next step.',
+          'Write finished, publishable hero copy using the site’s real name, specific offer, and verified service area when available. If the area is unclear, omit it. Use a clear CTA aligned with the contact or booking action found on the site.',
+          'Do not put square brackets, placeholders, editing instructions, or fill-in-the-blank copy in any string. This applies to the hero and AI simulation copy as well as the rest of the audit.',
           'Simulate an answer based on this page only. Avoid actual search claims, rankings and promises.',
         ].join(' '),
         input: [{role: 'user', content}],
@@ -202,9 +191,11 @@ export async function summarizeXray(report, rubric, {key, model, desktop, mobile
     const data = await response.json();
     if (data.status !== 'completed') return fallback;
     const raw = data.output?.flatMap(item => item.content || []).find(item => item.type === 'output_text')?.text;
-    const result = JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!validValue(xraySchema, parsed)) return fallback;
+    const result = repairXrayCopy(parsed, report.siteReview?.pages || [], report.overview);
     const words = value => value.trim().split(/\s+/).length;
-    if (!validValue(xraySchema, result) || words(result.first_impression_verdict) > 18 ||
+    if (containsXrayBrackets(result) || words(result.first_impression_verdict) > 18 ||
         result.platform_insight.detected_platform !== fallback.platform_insight.detected_platform ||
         new Set(result.visual_pins.map(pin => pin.id)).size !== result.visual_pins.length ||
         new Set(result.visual_pins.map(pin => pin.zone)).size !== result.visual_pins.length ||
