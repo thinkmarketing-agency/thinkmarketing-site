@@ -57,6 +57,17 @@ def graph(slug):
         page['mainEntity'] = {'@id': service['@id']}
     return {'@context': 'https://schema.org', '@graph': nodes}
 
+GA4_MEASUREMENT_ID = 'G-G3Y2WTJ80Y'
+GA4_TAG = f'''
+<script async src="https://www.googletagmanager.com/gtag/js?id={GA4_MEASUREMENT_ID}"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag() {{ window.dataLayer.push(arguments); }}
+  gtag('js', new Date());
+  gtag('config', '{GA4_MEASUREMENT_ID}');
+</script>
+'''
+
 def enrich(html, slug, production=False):
     data = SITE['pages'][slug]
     # Replace, rather than duplicate, legacy metadata and schema.

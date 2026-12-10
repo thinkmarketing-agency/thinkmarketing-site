@@ -2,7 +2,7 @@
 import json
 import argparse
 import shutil
-from seo import enrich, artifacts
+from seo import GA4_TAG, enrich, artifacts
 from pathlib import Path
 from html import escape
 
@@ -13,6 +13,11 @@ parser.add_argument('--production', action='store_true', help='Write indexable r
 args = parser.parse_args()
 OUTPUT = ROOT / 'dist' if args.production else ROOT
 OUTPUT.mkdir(exist_ok=True)
+
+ANALYTICS_NOTICE = (
+    '<p>We use Google Analytics to measure page views and interactions with the website, '
+    'including use of the Marketing Toolbox. Google Analytics may use cookies for measurement.</p>'
+)
 
 NAV = [('websites', 'Websites'), ('marketing', 'Digital Marketing'), ('portfolio', 'Portfolio'), ('faq', 'FAQ'), ('toolbox', 'Toolbox')]
 
@@ -57,6 +62,11 @@ for slug, (title, body) in PAGES.items():
     target.parent.mkdir(parents=True, exist_ok=True)
     if not slug:
         html = (ROOT / 'content/home.html').read_text()
+    if args.production and slug != 'estimate-reference':
+        html = html.replace('<head>', '<head>' + GA4_TAG, 1)
+        if slug == 'privacy':
+            heading = '<h2>Cookies and analytics</h2>'
+            html = html.replace(heading, heading + ANALYTICS_NOTICE, 1)
     target.write_text(enrich(html, slug, args.production))
 legacy = OUTPUT / 'ask-jasper'
 legacy.mkdir(exist_ok=True)

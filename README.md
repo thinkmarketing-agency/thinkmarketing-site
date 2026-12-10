@@ -30,6 +30,6 @@ The 40-check audit evaluates the bounded public scan and exposes the evidence be
 
 Inquiry delivery requires RESEND_API_KEY and a verified TOOLBOX_FROM_EMAIL. TOOLBOX_TO_EMAIL defaults to the public Think Marketing address. The existing JASPER_FROM_EMAIL and JASPER_TO_EMAIL deployments can supply the sender and recipient until Toolbox values are set. To use the Toolbox name in the sender, set TOOLBOX_FROM_EMAIL with that display name. The previous OpenAI handlers are preserved in server/ for reference and tests.
 
-Audit and form submission limits are local to each running Vercel instance. The site has no active analytics provider. The Toolbox emits interaction events without report or contact data, and forwards them when a supported provider is configured.
+Audit and form submission limits are local to each running Vercel instance. Production public pages load Google Analytics 4 (G-G3Y2WTJ80Y) through the shared site build. The Toolbox forwards interaction events without report or contact data.
 
 Run npm test for the server checks and npm run build to verify the production candidate.

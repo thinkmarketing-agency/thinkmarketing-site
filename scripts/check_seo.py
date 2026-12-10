@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, unquote
 from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree as ET
-from seo import SITE, ORIGIN, url
+from seo import GA4_TAG, SITE, ORIGIN, url
 
 class Page(HTMLParser):
     def __init__(self, source):
@@ -15,7 +15,8 @@ class Page(HTMLParser):
         self.meta = {}; self.links = []; self.ids = []; self.images = []; self.scripts = []
         self.h1 = 0; self.title = ''; self.in_title = False; self.in_json = False; self.buffer = ''
         self.headings = []; self.lang = None; self.mains = 0; self.text = []
-        self.feed(source)
+        self.ga4_tags = source.count('<head>' + GA4_TAG)
+        self.feed(source.replace('<head>' + GA4_TAG, '<head>', 1))
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if tag == 'html': self.lang = a.get('lang')
@@ -55,6 +56,8 @@ def check(root, production):
     titles = []; descriptions = []
     for slug, page in parsed.items():
         label = slug or 'home'
+        expected_ga4_tags = int(production and slug != 'estimate-reference')
+        test(f'{label}: correct GA4 tag coverage', page.ga4_tags == expected_ga4_tags)
         test(f'{label}: language, main and H1', page.lang == 'en' and page.mains == 1 and page.h1 == 1)
         test(f'{label}: unique element IDs', len(page.ids) == len(set(page.ids)))
         test(f'{label}: logical heading levels', all(b <= a + 1 for a,b in zip(page.headings,page.headings[1:])))
