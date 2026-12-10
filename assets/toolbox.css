@@ -370,6 +370,10 @@
 .tb-start-switch a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:8px;color:#43273b;text-decoration:none;font-weight:750}
 .tb-start-switch a[aria-current=true]{background:#43273b;color:#fff}
 .tb-start-switch a:focus-visible{outline:3px solid #a82e60;outline-offset:3px}
+@media(max-width:600px){
+ .tb-start-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:4px}
+ .tb-start-switch a{display:grid;place-items:center;min-height:48px;padding:8px;line-height:1.2;text-align:center;text-wrap:balance;font-size:.9rem}
+}
 #tb-toolbox{padding-block-start:clamp(12px,2.6vw,30px)}
 #tb-toolbox .tb-search-intro{text-align:left;margin:0 0 16px}
 #tb-toolbox .tb-search-intro h2{font-size:clamp(24px,4vw,42px);line-height:1.05;letter-spacing:-.045em;margin:0 0 8px}

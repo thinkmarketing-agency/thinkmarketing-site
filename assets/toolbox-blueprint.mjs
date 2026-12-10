@@ -1,5 +1,7 @@
 import {estimate} from '../estimate-reference/estimator.mjs';
 
+const maxQuotedPages = 10;
+
 export const pageOptions = ['Services', 'About', 'Contact', 'Service areas', 'Gallery', 'FAQ', 'Menu', 'Shop'];
 export const goalOptions = ['Receive inquiries', 'Explain my services', 'Get bookings', 'Take online orders', 'Sell products'];
 export const capabilityOptions = [
@@ -18,14 +20,19 @@ export function quoteBlueprint(catalog, {pages, features, extraPages, goal}) {
   const count = selectedPages.length + extraPages;
   const capabilities = capabilityOptions.filter(item => features.has(item.id));
   const items = new Map(catalog.items.map(item => [item.id, item]));
-  const larger = count > catalog.page_limit;
+  const larger = count > maxQuotedPages;
+  const additionalPages = Math.max(0, count - catalog.page_limit);
+  const pageRate = items.get('page');
+  const canPricePages = additionalPages === 0 || pageRate && pageRate.price_kind === 'fixed' && pageRate.available_for_new_projects !== false;
   const custom = [];
-  if (larger) custom.push('Website with more than ' + catalog.page_limit + ' pages');
+  if (larger) custom.push('Website with more than ' + maxQuotedPages + ' pages');
+  else if (!canPricePages) custom.push('Pricing for additional pages');
   if (goal === 'Get bookings' && !features.has('scheduling') && !features.has('existing_embed')) custom.push('How customers should book');
   if (goal === 'Take online orders') custom.push('How customers should place orders');
   if ((pages.has('Shop') || goal === 'Sell products') && !features.has('store')) custom.push('What the shop needs to sell');
 
   const selections = [{id: 'essential', quantity: 1}];
+  if (!larger && canPricePages && additionalPages) selections.push({id: 'page', quantity: additionalPages});
   for (const capability of capabilities) {
     const item = items.get(capability.id);
     if (item?.price_kind === 'custom' || !item || item.available_for_new_projects === false) {
@@ -41,7 +48,7 @@ export function quoteBlueprint(catalog, {pages, features, extraPages, goal}) {
     }
   }
 
-  const prices = !larger && items.has('essential') ? estimate(catalog, selections) : null;
+  const prices = !larger && canPricePages && items.has('essential') ? estimate(catalog, selections) : null;
   const estimateSummary = {
     status: prices ? (custom.length ? 'partial' : 'starting_at') : 'custom_quote',
     currency: 'USD',

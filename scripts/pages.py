@@ -57,7 +57,7 @@ def custom_pages(intro,cta):
     portfolio=intro('Portfolio','Portfolio','Coming soon.')
     portfolio+='<section class="section wrap prose coming-soon"><h2>Our work, in one place.</h2><p>We’re putting together a selection of Think Marketing projects. In the meantime, tell us what you have in mind.</p><a class="button" href="/contact/">Contact Think Marketing</a></section>'
     toolbox=(ROOT/'content/toolbox.html').read_text()
-    toolbox_ids = ('essential', 'scheduling', 'form', 'payment', 'analytics', 'crm', 'store',
+    toolbox_ids = ('essential', 'page', 'scheduling', 'form', 'payment', 'analytics', 'crm', 'store',
                    'existing_embed', 'custom_integration', 'visibility_fixes')
     price_fields = ('id', 'name', 'setup', 'monthly', 'scope', 'annual', 'price_kind', 'additional_setup',
                     'requires_any', 'includes', 'readiness', 'available_for_new_projects')

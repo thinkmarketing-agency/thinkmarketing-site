@@ -112,12 +112,14 @@ function planPreview(quote) {
       </div>
       <details><summary>See cost breakdown</summary>
         <table class="tb-cost"><thead><tr><th scope="col">Scope</th><th scope="col">One-time</th><th scope="col">Monthly</th></tr></thead>
-        <tbody>${prices.lines.map(line => `<tr><th scope="row">${escape(capabilityOptions.find(item => item.id === line.id)?.title || line.name)}</th>
+        <tbody>${prices.lines.map(line => `<tr><th scope="row">${line.id === 'page' && line.quantity > 1
+          ? `${line.quantity} additional standard pages` : escape(capabilityOptions.find(item => item.id === line.id)?.title || line.name)}</th>
           <td>${money.format(line.setup)}</td><td>${money.format(line.monthly)}</td></tr>`).join('')}</tbody></table>
       </details>` : '<p>Jacob will quote the build and monthly costs after reviewing the pages and features you need.</p>'}
       ${estimateSummary.items_to_scope.length ? `<h4>To scope with Jacob</h4><ul>${estimateSummary.items_to_scope.map(item => `<li>${escape(item)}</li>`).join('')}</ul>` : ''}
       <p class="tb-muted">You supply final copy, photos, and branding. Build payments are split 50% to start and 50% on completion. Hosting is month-to-month after the build is paid.</p>
       ${prices?.warnings.length ? `<p class="tb-muted">${escape(prices.warnings.join(' '))}</p>` : ''}
+      ${prices ? '<p class="tb-muted">Some features may cost less when bundled. Send your plan to Jacob for a final quote.</p>' : ''}
     </section>
     </section>`;
 }

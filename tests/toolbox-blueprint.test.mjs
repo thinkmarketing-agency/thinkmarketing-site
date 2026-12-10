@@ -21,13 +21,31 @@ test('uses catalog prices for both starting amounts and preserves the requested 
   assert.equal(blueprint.capabilities.length, features.size);
 });
 
+test('quotes up to 10 standard pages using the additional page rate and counts Home', () => {
+  const essential = priced.get('essential');
+  const page = priced.get('page');
+  for (const count of [5, 6, 8, 10]) {
+    const blueprint = quoteBlueprint(catalog, {...starting, extraPages: count - 4});
+    const paidPages = count - catalog.page_limit;
+    assert.equal(blueprint.count, count);
+    assert.equal(blueprint.estimateSummary.status, 'starting_at');
+    assert.equal(blueprint.estimateSummary.build_min, essential.setup + paidPages * page.setup);
+    assert.equal(blueprint.estimateSummary.monthly_min, essential.monthly + paidPages * page.monthly);
+    assert.equal(blueprint.prices.lines.find(line => line.id === 'page')?.quantity ?? 0, paidPages);
+  }
+  const eightSelected = new Set(['Services', 'About', 'Contact', 'Service areas', 'Gallery', 'FAQ', 'Menu']);
+  const picked = quoteBlueprint(catalog, {...starting, pages: eightSelected});
+  const typed = quoteBlueprint(catalog, {...starting, extraPages: 4});
+  assert.deepEqual(picked.estimateSummary, typed.estimateSummary);
+});
+
 test('defers larger builds and avoids pricing two payment or booking setups before confirming scope', () => {
   const features = new Set(['store', 'payment', 'existing_embed', 'scheduling']);
   const focused = quoteBlueprint(catalog, {...starting, features});
   assert.equal(focused.estimateSummary.status, 'partial');
   assert.equal(focused.estimateSummary.items_to_scope.length, 2);
   assert.deepEqual(focused.prices.lines.map(item => item.id), ['essential', 'scheduling', 'store']);
-  const larger = quoteBlueprint(catalog, {...starting, features, extraPages: catalog.page_limit});
+  const larger = quoteBlueprint(catalog, {...starting, features, extraPages: 7});
   assert.equal(larger.estimateSummary.status, 'custom_quote');
   assert.equal(larger.estimateSummary.build_min, null);
   assert.equal(larger.estimateSummary.monthly_min, null);
