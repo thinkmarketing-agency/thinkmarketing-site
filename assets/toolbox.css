@@ -1,7 +1,8 @@
 .toolbox{--tb-paper:#f6f3ed;--tb-border:#d9d1c6;--tb-text:#201e1b;--tb-accent:#a50b2b;color:var(--tb-text);padding-block:clamp(28px,6vw,78px);overflow-wrap:anywhere}
 .toolbox [hidden]{display:none!important}
 .tb-hero{max-width:760px;margin-bottom:16px}
-.tb-hero h1{display:flex;align-items:center;gap:clamp(8px,1.5vw,14px);margin:0 0 7px;color:#211d1d;font-size:clamp(25px,4vw,38px);line-height:1.05;letter-spacing:-.045em}
+.tb-hero h1{display:flex;flex-wrap:nowrap;align-items:center;gap:clamp(8px,1.5vw,14px);margin:0 0 7px;color:#211d1d;font-size:clamp(25px,4vw,38px);line-height:1.05;letter-spacing:-.045em}
+.tb-wordmark-label{color:#211d1d;font-family:"Arial Black","Helvetica Neue",Arial,sans-serif;font-weight:850;white-space:nowrap;transform:translateY(.1em)}
 .tb-think-mark{position:relative;display:block;width:clamp(78px,12vw,108px);aspect-ratio:210/78;flex:none;overflow:hidden}
 /* Frame the Think wordmark in the existing 256 × 122 logo. */
 .tb-think-mark img{position:absolute;top:-10.26%;left:-11.9%;width:121.91%;max-width:none;height:auto}
