@@ -455,3 +455,14 @@
 .tb-x-foundation-attention{background:#fff0db;color:#744610}
 .tb-x-foundation-missing{background:#fae5ec;color:#891c3d}
 @media(max-width:600px){.tb-x-foundation-grid{grid-template-columns:minmax(0,1fr)}}
+
+.tb-x-head .tb-x-business-model{margin:9px 0 0;color:var(--x-secondary-dark);font-size:.95rem}
+.tb-x-consulting p{margin:6px 0;font-size:.92rem}
+.tb-x-win-list,.tb-x-priority-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.tb-x-win-list{list-style:none;margin:0;padding:0}
+.tb-x-win-list li,.tb-x-priority-grid>article,.tb-x-priority-grid>div{padding:12px 14px;border:1px solid var(--x-edge);border-radius:9px;background:var(--x-paper)}
+.tb-x-win-list li{border-left:3px solid #146548;background:#f3faf5}
+.tb-x-priority-grid h4{margin:0}
+.tb-x-priority-grid ul{margin:6px 0;padding-left:18px}
+.tb-x-priority-grid li+li{margin-top:6px}
+.tb-x-priority-grid .tb-secondary[aria-pressed=true]{background:#e2f4e8;color:#146548}

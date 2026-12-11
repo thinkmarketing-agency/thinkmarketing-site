@@ -33,14 +33,16 @@ export function inspectFoundations(metadata, page, robots, sitemap, url) {
     canonical: metadata.canonical, canonical_status: canonicalStatus, has_noindex: noindex,
     robots_status: robotsStatus, ai_bot_blocks: aiBlocks, googlebot_status: google,
     sitemap_referenced: sitemapReferenced, sitemap_found: ['read', 'partial'].includes(sitemap?.status),
-    cta_signals: actionKinds, failed_cta_count: badActions.length, is_think_built: metadata.thinkBuilt,
+    public_lead_event: metadata.analytics.leadEvent, cta_signals: actionKinds,
+    failed_cta_labels: badActions.map(action => action.label).slice(0, 3), failed_cta_count: badActions.length, is_think_built: metadata.thinkBuilt,
   };
 
   const check = (id, title, status, detail, fix) => ({id, title, status, detail, ...(fix ? {fix} : {})});
   const tracking = ga4OrTag ? check('tracking', 'Tracking', 'found',
     (metadata.analytics.ga4Signal ? 'A Google Analytics tag is visible.' :
       metadata.analytics.googleTagManager ? 'A Google Tag Manager tag is visible.' : 'A Google tag is visible.') +
-      ' Check your reports to confirm visits and inquiries are being counted.') :
+      (metadata.analytics.leadEvent ? ' The page also shows a lead-related event. Verify incoming results in the account.' :
+      ' Check your reports to confirm visits and inquiries are being counted.')) :
     metadata.analytics.otherSignals.length ? check('tracking', 'Tracking', 'attention',
       'Another measurement tool is visible. Confirm it counts the actions that bring you leads.', 'Verify inquiry tracking') :
       check('tracking', 'Tracking', 'missing', 'No Google measurement tag was visible in the homepage code. Without working tracking, it is harder to tell which visits turn into inquiries.', 'Set up or verify lead tracking');

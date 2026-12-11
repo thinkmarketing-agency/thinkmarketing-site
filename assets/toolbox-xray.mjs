@@ -46,7 +46,12 @@ export function mountXray(root, report, {escape: e, priced, money}) {
   const formatPrice = price => `From ${money.format(price.setup)}${price.monthly ? ' + ' + money.format(price.monthly) + '/mo' : ' one-time'}`;
   const foundations = report.foundations;
   const checks = foundations?.checks || [];
-  const technicalFixes = checks.filter(check => check.fix);
+  const challenges = xray.under_the_hood_challenges || [];
+  const challengeById = new Map(challenges.map(challenge => [challenge.fix_id, challenge]));
+  const wins = xray.green_light_wins || [];
+  const searchRead = xray.search_and_ai_read;
+  const technicalFixes = checks.filter(check => check.fix || challengeById.has(check.id))
+    .map(check => ({...check, fix: check.fix || challengeById.get(check.id).title}));
   const technicalIds = new Set(technicalFixes.map(check => check.id));
   const items = [
     ...pins.filter(pin => pin.actionable !== false && !technicalIds.has(pin.recommended_fix_id)).map(pin => ({
@@ -54,7 +59,8 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       phase: ['trust_proof', 'below_fold'].includes(pin.zone) ? 1 : 0,
     })),
     ...technicalFixes.map(check => ({
-      id: check.id, title: check.fix, description: check.detail, impact: foundationStatusLabels[check.status],
+      id: check.id, title: check.fix, description: challengeById.get(check.id)?.why_it_matters || check.detail,
+      impact: check.status === 'found' ? 'Verify' : foundationStatusLabels[check.status],
       phase: ['crawl', 'metadata'].includes(check.id) ? 1 : 0,
     })),
     ...addOns.filter(([id]) => priced.has(id)).map(([id, description, phase]) => ({
@@ -71,6 +77,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     <div class="tb-x-identity"><p class="tb-x-kicker">Site X-Ray</p>
       <h2 id="tb-x-title" class="${domainTitle ? 'tb-x-domain-title' : ''}" tabindex="-1">${businessLabel}</h2>
       <a class="tb-x-url" href="${e(scan.loadedUrl)}" target="_blank" rel="noopener noreferrer">${hostLabel(displayHost, e)}${address.pathname === '/' ? '' : '<wbr>' + e(address.pathname)}</a>
+      ${xray.business_model_summary ? `<p class="tb-x-business-model">${e(plainXrayCopy(xray.business_model_summary))}</p>` : ''}
       <p class="tb-x-verdict">${e(plainXrayCopy(xray.first_impression_verdict, 'See where customers may need a clearer next step.'))}</p>
     </div>
     <div class="tb-x-gauge" style="--score:${(xray.clarity_score ?? 0) * 10}%">
@@ -104,6 +111,31 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       </section>
     </div>
   </div>
+  ${wins.length ? `<section class="tb-x-card tb-x-consulting" aria-labelledby="tb-x-wins">
+    <h3 id="tb-x-wins">What’s already working</h3>
+    <ul class="tb-x-win-list">${wins.map(win => `<li><strong>${e(win.title)}</strong><p>${e(win.detail)}</p></li>`).join('')}</ul>
+  </section>` : ''}
+  ${challenges.length ? `<section class="tb-x-card tb-x-consulting" aria-labelledby="tb-x-priorities">
+    <h3 id="tb-x-priorities">What’s worth fixing first</h3>
+    <div class="tb-x-priority-grid">${challenges.map(item => `<article>
+      <h4>${e(item.title)}</h4><p>${e(item.evidence)}</p><p><strong>Why it matters</strong> · ${e(item.why_it_matters)}</p>
+      ${items.some(fix => fix.id === item.fix_id) ? `<button class="tb-secondary" type="button" data-x-foundation-fix="${e(item.fix_id)}" aria-pressed="false">Add fix to roadmap</button>` : ''}
+    </article>`).join('')}</div>
+  </section>` : ''}
+  ${searchRead ? `<section class="tb-x-card tb-x-consulting" aria-labelledby="tb-x-search-read">
+    <h3 id="tb-x-search-read">What search and AI can read</h3>
+    <p>${e(searchRead.currently_reads_as)}</p>
+    <div class="tb-x-priority-grid">
+      <div><h4>Topics your current copy supports</h4>
+        ${searchRead.likely_ranks_for.length ? `<ul>${searchRead.likely_ranks_for.map(topic => `<li>${e(topic)}</li>`).join('')}</ul>` : '<p>No clear topic could be verified.</p>'}
+      </div>
+      <div><h4>Buyer questions worth answering</h4>
+        ${searchRead.untapped_opportunities.length ? `<ul>${searchRead.untapped_opportunities.map(idea => `<li><strong>${e(idea.question)}</strong> ${e(idea.detail)}</li>`).join('')}</ul>` :
+          '<p>The scan did not find a specific opportunity it could support with page evidence.</p>'}
+      </div>
+    </div>
+    <p class="tb-muted">Based on the pages inspected. This scan does not measure rankings or AI recommendations.</p>
+  </section>` : ''}
   ${checks.length ? `<section class="tb-x-card tb-x-foundations" aria-labelledby="tb-x-foundations-title">
     <h3 id="tb-x-foundations-title">Under-the-Hood X-Ray</h3>
     <p class="tb-muted">What we found about measurement, search visibility, and how customers take action.
@@ -256,7 +288,8 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       answer.innerHTML = `<blockquote class="tb-x-snippet">${e(upgraded ? search.upgraded_ai_snippet : search.current_ai_snippet)}</blockquote>
         ${upgraded || !search.missing_signals.length ? '' : `<ul class="tb-x-signals" aria-label="Missing signals">${search.missing_signals.map(signal => `<li>${e(signal)}</li>`).join('')}</ul>`}`;
     }
-    const projected = xray.clarity_score === null ? null : xray.clarity_score + (10 - xray.clarity_score) * progress * .75;
+    const projected = xray.clarity_score === null ? null :
+      Math.min(9.9, xray.clarity_score + (10 - xray.clarity_score) * progress * .75);
     slot('projection').innerHTML = `<div class="tb-x-projection">
       <span>Projected readiness</span><strong>${scoreText(projected)}</strong></div>
       ${projected === null ? '' : `<div class="tb-x-meter" role="meter" aria-label="Projected readiness" aria-valuemin="0" aria-valuemax="10" aria-valuenow="${projected.toFixed(1)}"><i style="width:${projected * 10}%"></i></div>`}
@@ -338,6 +371,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       ...(platform ? {detected_platform: platform.detected_platform, recommended_path: platform.recommended_path} : {}),
       selected_fixes: selectedItems().map(item => ({
         id: item.id, title: item.title, phase: phases[item.phase],
+        ...(challengeById.has(item.id) ? {reason: challengeById.get(item.id).why_it_matters} : {}),
         ...(item.price ? {starting_price: formatPrice(item.price)} : {}),
       })),
       hero_rewrite: hero,
@@ -357,7 +391,7 @@ export function formatRoadmap(brief) {
     ...(brief.recommended_path ? ['Recommended path · ' + pathLabels[brief.recommended_path]] : []),
     ...phases.flatMap(phase => {
       const fixes = brief.selected_fixes.filter(fix => fix.phase === phase);
-      return [phase, ...fixes.map(fix => '- ' + fix.title + (fix.starting_price ? ' · ' + fix.starting_price : '')),
+      return [phase, ...fixes.map(fix => '- ' + fix.title + (fix.starting_price ? ' · ' + fix.starting_price : '') + (fix.reason ? ' · ' + fix.reason : '')),
         ...(fixes.length ? [] : ['No fixes selected'])];
     }),
     ...(brief.under_the_hood ? [

@@ -221,6 +221,7 @@ export function inspectHtml(source, headers = {}) {
     jsonLd: {found: jsonLd.length, validJson: validJsonLd}, jsonLdTypes: [...jsonLdTypes], thinkBuilt, actionButtons,
     verificationMeta: meta.some(tag => /^google-site-verification$/i.test(tag.name) && tag.content?.trim()),
     analytics: {
+      leadEvent: /\b(?:gtag\s*\(\s*['"]event['"]\s*,\s*['"]|event\s*:\s*['"])(?:generate_lead|form_submit|book_appointment|request_quote|call_click|phone_click|conversion)\b/i.test(scriptText),
       googleTag: /googletagmanager\.com\/gtag\/js\b|\bgtag\s*\(/i.test(scriptText),
       ga4Signal: /\bgtag\s*\(\s*['"]config['"]\s*,\s*['"]G-[A-Z0-9]+/i.test(scriptText) || /\bG-[A-Z0-9]{4,}\b/i.test(scriptText) && /gtag|googletagmanager|google-analytics/i.test(scriptText),
       googleTagManager: /googletagmanager\.com\/(?:gtm\.js|ns\.html)\?[^"'\s]*id=GTM-|gtm\.start[\s\S]*?GTM-/i.test(html),

@@ -158,7 +158,7 @@ test('classifies homepage platform signatures and only marks WordPress page buil
 
 test('foundations use homepage evidence for tags, typed schema, crawler access and contact paths', async () => {
   const base = 'https://foundation.example.invalid';
-  const scan = (blocked = false) => auditSite(base + '/', AbortSignal.timeout(3500), async address => {
+  const scan = (blocked = false, headline = 'Plumbing services in Bend') => auditSite(base + '/', AbortSignal.timeout(3500), async address => {
     const path = new URL(address).pathname;
     const pages = {
       '/': ['text/html', '<meta name="generator" content="Think Marketing Site">' +
@@ -167,7 +167,7 @@ test('foundations use homepage evidence for tags, typed schema, crawler access a
         '<script src="https://www.googletagmanager.com/gtag/js?id=G-EXAMPLE1"></script>' +
         '<script type="application/ld+json">{"@graph":[{"@type":["LocalBusiness","Organization"],"makesOffer":{"@type":"Service"}},{"@type":"FAQPage"}]}</script>' +
         (blocked ? '<script type="application/ld+json">{malformed}</script>' : '') +
-        '<main><h1>Plumbing services in Bend</h1><button type="button">Request a quote</button>' +
+        '<main><h1>' + headline + '</h1><button type="button">Request a quote</button>' +
         (blocked ? '<a href="/booking/">Book a visit</a>' : '<a href="tel:+15415550100">Call us</a>') + '</main>'],
       '/robots.txt': ['text/plain', 'User-agent: *\nAllow: /\nSitemap: ' + base + '/sitemap.xml' +
         (blocked ? '\nUser-agent: OAI-SearchBot\nDisallow: /\nUser-agent: GPTBot\nDisallow: /' : '')],
@@ -191,6 +191,17 @@ test('foundations use homepage evidence for tags, typed schema, crawler access a
   const goodXray = await summarizeXray(good, auditRubric(good));
   assert.deepEqual(goodXray.ai_search_simulation.missing_signals, []);
   assert(goodXray.visual_pins.every(pin => pin.actionable === false));
+  assert(goodXray.clarity_score >= 9.5 && goodXray.clarity_score < 10);
+  assert.match(goodXray.business_model_summary, /plumbing in Bend/i);
+  assert.equal(goodXray.green_light_wins.length, 3);
+  assert.deepEqual(goodXray.search_and_ai_read.likely_ranks_for, ['plumbing in Bend']);
+
+  const broad = await scan(false, 'Life flows better');
+  const broadXray = await summarizeXray(broad, auditRubric(broad));
+  assert(broadXray.clarity_score <= 7.8);
+  assert.match(broadXray.under_the_hood_challenges[0].evidence, /Life flows better.*plumbing/);
+  assert.match(broadXray.search_and_ai_read.untapped_opportunities[0].question, /plumbing in Bend/);
+  assert.equal(broadXray.visual_pins[0].actionable, true);
 
   const restricted = await scan(true);
   assert.deepEqual(restricted.foundations.ai_bot_blocks, ['OAI-SearchBot', 'GPTBot']);
@@ -199,7 +210,9 @@ test('foundations use homepage evidence for tags, typed schema, crawler access a
   assert.equal(restricted.foundations.failed_cta_count, 1);
   assert.deepEqual(restricted.foundations.checks.map(check => check.status), ['found', 'attention', 'attention', 'attention']);
   const restrictedXray = await summarizeXray(restricted, auditRubric(restricted));
-  assert(restrictedXray.clarity_score < goodXray.clarity_score);
+  assert(restrictedXray.clarity_score <= 6.4);
+  assert.equal(restrictedXray.under_the_hood_challenges[0].fix_id, 'crawl');
+  assert.match(restrictedXray.under_the_hood_challenges[1].evidence, /Book a visit/);
   assert.equal(restrictedXray.ai_search_simulation.current_ai_confidence, 'low');
   assert(!restrictedXray.ai_search_simulation.missing_signals.includes('Machine-readable business details'));
 });

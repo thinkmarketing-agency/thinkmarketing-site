@@ -7,7 +7,7 @@ const validPhone = phone => text(phone, 50) && /^[+0-9(). -]+$/.test(phone) && p
 const validAddress = address => text(address, 512) && URL.canParse(address) && ['http:', 'https:'].includes(new URL(address).protocol);
 const validPlatform = platform => typeof platform === 'string' && Object.hasOwn(platformNames, platform);
 const validFixes = fixes => Array.isArray(fixes) && fixes.length <= 12 && fixes.every(fix => fix && text(fix.id, 50) &&
-  text(fix.title, 320) && text(fix.phase, 100) && (fix.starting_price === undefined || text(fix.starting_price, 100)));
+  text(fix.title, 320) && text(fix.phase, 100) && (fix.reason === undefined || text(fix.reason, 320)) && (fix.starting_price === undefined || text(fix.starting_price, 100)));
 const validHero = hero => hero && ['current_headline_summary', 'upgraded_headline', 'upgraded_subheadline', 'upgraded_cta_text']
   .every(key => text(hero[key], 320));
 const validScore = score => score === null || Number.isFinite(score) && score >= 1 && score <= 10;
