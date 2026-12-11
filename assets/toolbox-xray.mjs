@@ -67,7 +67,8 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       id, description, phase, title: priced.get(id).name, impact: 'Optional add-on', price: priced.get(id),
     })),
   ];
-  let active = 0;
+  const firstPin = pins.findIndex(pin => pin.actionable !== false && challengeById.has(pin.recommended_fix_id));
+  let active = firstPin >= 0 ? firstPin : Math.max(0, pins.findIndex(pin => pin.zone === 'primary_cta'));
   let device = matchMedia('(max-width: 600px)').matches ? 'mobile' : 'desktop';
   let upgrade = false;
   const slot = name => root.querySelector('[data-x-slot="' + name + '"]');
@@ -78,17 +79,16 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       <h2 id="tb-x-title" class="${domainTitle ? 'tb-x-domain-title' : ''}" tabindex="-1">${businessLabel}</h2>
       <a class="tb-x-url" href="${e(scan.loadedUrl)}" target="_blank" rel="noopener noreferrer">${hostLabel(displayHost, e)}${address.pathname === '/' ? '' : '<wbr>' + e(address.pathname)}</a>
       ${xray.business_model_summary ? `<p class="tb-x-business-model">${e(plainXrayCopy(xray.business_model_summary))}</p>` : ''}
-      <p class="tb-x-verdict">${e(plainXrayCopy(xray.first_impression_verdict, 'See where customers may need a clearer next step.'))}</p>
     </div>
     <div class="tb-x-gauge" style="--score:${(xray.clarity_score ?? 0) * 10}%">
       <div><strong>${scoreText(xray.clarity_score)}</strong><span>Site readiness</span></div>
     </div>
-    ${platform ? `<section class="tb-x-platform" aria-labelledby="tb-x-platform-title">
-      <div class="tb-x-platform-label"><span>Platform &amp; Value Insight</span><span class="tb-x-pill">${e(plainXrayCopy(platform.display_name, 'Platform unconfirmed'))}</span></div>
-      <h3 id="tb-x-platform-title">${e(plainXrayCopy(platform.headline, 'Make the next step easier'))}</h3>
-      <p>${e(plainXrayCopy(platform.owner_takeaway, 'Start with a clearer offer and a simpler way for customers to get in touch.'))}</p>
-      <strong>${e(pathLabels[platform.recommended_path])}</strong>
-    </section>` : ''}
+    <section class="tb-x-platform" aria-labelledby="tb-x-bottleneck-title">
+      <div class="tb-x-platform-label"><h3 id="tb-x-bottleneck-title">Core Bottleneck</h3>
+        ${platform ? `<span class="tb-x-pill">${e(plainXrayCopy(platform.display_name, 'Platform unconfirmed'))}</span>` : ''}
+      </div>
+      <p>${e(plainXrayCopy(xray.core_bottleneck || challenges[0]?.evidence, 'This scan could not identify a specific bottleneck.'))}</p>
+    </section>
   </header>
   <div class="tb-x-grid">
     <section class="tb-x-card tb-x-visual" aria-labelledby="tb-x-visual-title">
@@ -102,10 +102,10 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       <div data-x-slot="visual"></div>
     </section>
     <div class="tb-x-sidebar">
-      <section class="tb-x-card" id="tb-x-inspector" data-x-slot="inspector" aria-label="Customer reaction" aria-live="polite"></section>
+      <section class="tb-x-card" id="tb-x-inspector" data-x-slot="inspector" aria-label="Pin detail" aria-live="polite"></section>
       <section class="tb-x-card tb-x-ai" aria-labelledby="tb-x-ai-title">
         <div class="tb-x-section-head"><h3 id="tb-x-ai-title">AI Search Readiness</h3><span class="tb-x-pill" data-x-slot="confidence"></span></div>
-        <p class="tb-x-query">${e(search.query_example)}</p>
+        <p class="tb-x-query">${e(searchRead?.untapped_opportunities[0]?.question || search.query_example)}</p>
         <div data-x-slot="answer" aria-live="polite"></div>
         <p class="tb-muted">Simulated answer based on this site and your selected fixes.</p>
       </section>
@@ -126,10 +126,10 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     <h3 id="tb-x-search-read">What search and AI can read</h3>
     <p>${e(searchRead.currently_reads_as)}</p>
     <div class="tb-x-priority-grid">
-      <div><h4>Topics your current copy supports</h4>
+      <div><h4>Strongest current fit</h4>
         ${searchRead.likely_ranks_for.length ? `<ul>${searchRead.likely_ranks_for.map(topic => `<li>${e(topic)}</li>`).join('')}</ul>` : '<p>No clear topic could be verified.</p>'}
       </div>
-      <div><h4>Buyer questions worth answering</h4>
+      <div><h4>High-value questions the site under-supports</h4>
         ${searchRead.untapped_opportunities.length ? `<ul>${searchRead.untapped_opportunities.map(idea => `<li><strong>${e(idea.question)}</strong> ${e(idea.detail)}</li>`).join('')}</ul>` :
           '<p>The scan did not find a specific opportunity it could support with page evidence.</p>'}
       </div>
@@ -186,7 +186,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     </section>
   </section>
   <section class="tb-x-card tb-x-reaction-popover" id="tb-x-mobile-reaction" data-x-mobile-reaction
-    aria-label="Customer reaction" popover="auto"></section>`;
+    aria-label="Pin detail" popover="auto"></section>`;
 
   const reaction = root.querySelector('[data-x-mobile-reaction]');
   const mobileReaction = () => matchMedia('(max-width: 800px)').matches && typeof reaction.showPopover === 'function';
@@ -254,14 +254,17 @@ export function mountXray(root, report, {escape: e, priced, money}) {
   function inspector() {
     const pin = pins[active];
     const checked = selected.has(pin.recommended_fix_id);
-    const details = `<p class="tb-x-kicker">Customer reaction · ${zoneNames[pin.zone]}</p>
-      <h3>${e(pin.pin_label)}</h3><blockquote>${e(pin.customer_reaction)}</blockquote>
-      ${pin.actionable === false ? '' : `<p class="tb-x-fix-title">${e(pin.fix_title)}</p>
+    const finding = pin.actionable !== false ? challengeById.get(pin.recommended_fix_id) : null;
+    const details = `<p class="tb-x-kicker">Pin detail · ${zoneNames[pin.zone]}</p>
+      ${finding ? `<h3>${e(finding.title)}</h3>` : ''}
+      <p>${e(finding?.evidence || pin.customer_reaction)}</p>
+      ${finding ? `<p>${e(finding.why_it_matters)}</p>` : ''}
+      ${pin.actionable === false ? '' : `${finding ? '' : `<p class="tb-x-fix-title">${e(pin.fix_title)}</p>`}
       <button class="tb-button" type="button" data-x-add aria-pressed="${checked}">
         ${checked ? '✓ Added · Remove fix' : 'Add Fix to My Roadmap (+)'}
       </button>`}`;
     slot('inspector').innerHTML = details;
-    reaction.innerHTML = '<button type="button" class="tb-x-popover-close tb-secondary" data-x-dismiss aria-label="Close customer reaction">×</button>' + details;
+    reaction.innerHTML = '<button type="button" class="tb-x-popover-close tb-secondary" data-x-dismiss aria-label="Close pin detail">×</button>' + details;
   }
 
   function updateScope() {
@@ -269,9 +272,16 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     const fixes = items.filter(item => !item.price);
     const applied = fixes.filter(item => selected.has(item.id)).length;
     const progress = fixes.length ? applied / fixes.length : 0;
-    const aiFixes = technicalFixes.filter(check => ['crawl', 'metadata'].includes(check.id));
-    const upgraded = aiFixes.length > 0 && aiFixes.every(check => selected.has(check.id));
-    const level = upgraded ? 'high' : search.current_ai_confidence;
+    const scenario = searchRead?.untapped_opportunities[0];
+    const scenarioFix = scenario?.fix_id;
+    const blockingCrawl = foundations?.has_noindex || foundations?.googlebot_status === 'blocked' ||
+      foundations?.ai_bot_blocks?.some(bot => ['OAI-SearchBot', 'PerplexityBot'].includes(bot));
+    const relevantFixes = new Set([
+      ...(scenarioFix ? [scenarioFix] : technicalFixes.filter(check => ['crawl', 'metadata'].includes(check.id)).map(check => check.id)),
+      ...(blockingCrawl ? ['crawl'] : []),
+    ]);
+    const upgraded = relevantFixes.size > 0 && [...relevantFixes].every(id => selected.has(id));
+    const level = upgraded && search.current_ai_confidence === 'low' ? 'medium' : search.current_ai_confidence;
     for (const toggle of root.querySelectorAll('[data-x-foundation-fix]')) {
       const checked = selected.has(toggle.dataset.xFoundationFix);
       toggle.setAttribute('aria-pressed', String(checked));
@@ -285,8 +295,13 @@ export function mountXray(root, report, {escape: e, priced, money}) {
     const answerState = upgraded ? 'upgraded' : 'current';
     if (answer.dataset.state !== answerState) {
       answer.dataset.state = answerState;
-      answer.innerHTML = `<blockquote class="tb-x-snippet">${e(upgraded ? search.upgraded_ai_snippet : search.current_ai_snippet)}</blockquote>
-        ${upgraded || !search.missing_signals.length ? '' : `<ul class="tb-x-signals" aria-label="Missing signals">${search.missing_signals.map(signal => `<li>${e(signal)}</li>`).join('')}</ul>`}`;
+      const scannedAnswer = /^Check .+ for details on what it offers/i.test(search.current_ai_snippet)
+        ? (searchRead?.currently_reads_as || 'The scan could not verify enough about the offer to answer this question.')
+        : search.current_ai_snippet;
+      const currentAnswer = blockingCrawl ? scannedAnswer : scenario?.current_answer || scannedAnswer;
+      const improvedAnswer = scenario?.improved_answer || (scenario ? scenario.detail : search.upgraded_ai_snippet);
+      answer.innerHTML = `<p class="tb-x-kicker">${upgraded ? 'With the selected fixes' : 'What the scan supports today'}</p>
+        <blockquote class="tb-x-snippet">${e(upgraded ? improvedAnswer : currentAnswer)}</blockquote>`;
     }
     const projected = xray.clarity_score === null ? null :
       Math.min(9.9, xray.clarity_score + (10 - xray.clarity_score) * progress * .75);
