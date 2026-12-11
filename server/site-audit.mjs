@@ -190,15 +190,6 @@ export function inspectHtml(source, headers = {}) {
       }
     } catch { /* Malformed blocks remain visible in the parse count. */ }
   }
-  const thinkBuilt = meta.some(tag => /^generator$/i.test(tag.name) && /^\s*Think Marketing\b/i.test(tag.content || '')) ||
-    readLinks(markup, 'https://audit.invalid/').some(link =>
-      /^(?:www\.)?thinkmarketingbend\.com$/i.test(link.url?.hostname || '') &&
-      /\b(?:(?:website|site|built|designed|developed|powered|design|development).{0,45}think marketing|think marketing.{0,24}(?:website|web design))\b/i.test(link.visibleText + ' ' + link.text)) ||
-    [...markup.matchAll(/<footer\b[^>]*>([\s\S]*?)<\/footer>/gi)].some(([, footer]) =>
-      [...footer.matchAll(/<a\b[^>]*>[\s\S]*?<\/a\s*>/gi)].some(match =>
-        /\b(?:built|designed|developed|website|web design)\s+by\s*:?$/i.test(clean(footer.slice(Math.max(0, match.index - 180), match.index))) &&
-        readLinks(match[0], 'https://audit.invalid/').some(link => /^(?:www\.)?thinkmarketingbend\.com$/i.test(link.url?.hostname || '') &&
-          /think marketing/i.test(link.visibleText))));
   const actionButtons = [...markup.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button\s*>|<input\b([^>]*)>/gi)].flatMap(([, buttonAttributes, body, inputAttributes]) => {
     const attributes = buttonAttributes ?? inputAttributes;
     const props = attrs(attributes);
@@ -218,7 +209,7 @@ export function inspectHtml(source, headers = {}) {
     h1: h1.slice(0, 5), h1Count: h1.length,
     visibleCopySample: clean(markup.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1]),
     indexDirectives, xRobotsTag: clean(headers['x-robots-tag']),
-    jsonLd: {found: jsonLd.length, validJson: validJsonLd}, jsonLdTypes: [...jsonLdTypes], thinkBuilt, actionButtons,
+    jsonLd: {found: jsonLd.length, validJson: validJsonLd}, jsonLdTypes: [...jsonLdTypes], actionButtons,
     verificationMeta: meta.some(tag => /^google-site-verification$/i.test(tag.name) && tag.content?.trim()),
     analytics: {
       leadEvent: /\b(?:gtag\s*\(\s*['"]event['"]\s*,\s*['"]|event\s*:\s*['"])(?:generate_lead|form_submit|book_appointment|request_quote|call_click|phone_click|conversion)\b/i.test(scriptText),
@@ -516,6 +507,9 @@ export async function auditSite(target, parentSignal, fetchPage = fetchPublicPag
     result.inventory = inventoryReport(discovered, statuses, result.siteReview.pages, result.sitemap.status, origin);
     result.attemptedPages = attempted;
     const inspectedHome = homepage || page;
+    const visibleMarkup = inspectedHome.text.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+    result.creditedBuild = [...visibleMarkup.matchAll(/<footer\b[^>]*>([\s\S]*?)<\/footer\s*>/gi)]
+      .some(([, footer]) => /\bbuilt by think marketing\b/i.test(clean(footer, footer.length)));
     const homeAddress = new URL(inspectedHome.url);
     const homeEvidence = result.siteReview.pages.find(item => item.url === homeAddress.origin + homeAddress.pathname);
     if (homeEvidence) result.foundations = inspectFoundations(inspectedHome === page ? result.page : inspectHtml(inspectedHome.text, inspectedHome.headers),

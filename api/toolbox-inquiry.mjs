@@ -31,7 +31,8 @@ function validEstimate(estimate) {
 }
 
 function validFoundations(foundation) {
-  return foundation && typeof foundation.is_think_built === 'boolean' &&
+  return foundation && (foundation.is_think_built === undefined || typeof foundation.is_think_built === 'boolean') &&
+    (foundation.build_credit === undefined || foundation.build_credit === 'Built by Think Marketing') &&
     (foundation.checked_url === undefined || validAddress(foundation.checked_url)) &&
     Array.isArray(foundation.checks) && foundation.checks.length <= 4 && foundation.checks.every(check =>
       check && ['tracking', 'metadata', 'crawl', 'conversion'].includes(check.id) &&

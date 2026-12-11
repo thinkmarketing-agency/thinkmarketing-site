@@ -67,7 +67,7 @@ test('X-Ray submits screenshot evidence with a strict schema and falls back on u
   assert.equal(fallback.platform_insight.display_name, 'WordPress');
   assert.equal(fallback.platform_insight.recommended_path, 'conversion_and_ai_upgrade');
   const assessment = {
-    ...fallback, business_name: 'Fixture business',
+    ...fallback,
     platform_insight: {...fallback.platform_insight, recommended_path: 'full_modern_rebuild'},
   };
   const desktop = {status: 'captured', jpeg: '/9j/2Q=='};
@@ -77,12 +77,12 @@ test('X-Ray submits screenshot evidence with a strict schema and falls back on u
       const body = JSON.parse(request.body);
       assert.equal(body.text.format.type, 'json_schema');
       assert.equal(body.text.format.strict, true);
-      assert.match(body.instructions, /"detected_platform":"wordpress","has_page_builder":true/);
+      assert.deepEqual(body.text.format.schema.required, ['recommended_path', 'hero_rewrite']);
       assert.equal(body.store, false);
       assert.deepEqual(JSON.parse(body.input[0].content[0].text).under_the_hood, report.foundations);
       assert.deepEqual(body.input[0].content.filter(item => item.type === 'input_image'),
         [{type: 'input_image', image_url: 'data:image/jpeg;base64,' + desktop.jpeg, detail: 'low'}]);
-      return Response.json({status: 'completed', output: [{content: [{type: 'output_text', text: JSON.stringify(Object.fromEntries(body.text.format.schema.required.map(key => [key, result[key]])))}]}]});
+      return Response.json({status: 'completed', output: [{content: [{type: 'output_text', text: JSON.stringify(Object.fromEntries(body.text.format.schema.required.map(key => [key, key === 'recommended_path' ? result.platform_insight.recommended_path : result[key]])))}]}]});
     },
   });
   assert.deepEqual(await summarizeXray(report, rubric, options(assessment)), assessment);
@@ -90,9 +90,8 @@ test('X-Ray submits screenshot evidence with a strict schema and falls back on u
     ...assessment, clarity_score: 1, visual_pins: [],
   })), assessment);
   assert.deepEqual(await summarizeXray(report, rubric, options({
-    ...assessment, platform_insight: {...assessment.platform_insight, detected_platform: 'wix'},
+    ...assessment, platform_insight: {...assessment.platform_insight, recommended_path: 'unsupported'},
   })), fallback);
-  assert.deepEqual(await summarizeXray(report, rubric, options({...assessment, first_impression_verdict: 'one '.repeat(19)})), fallback);
 });
 
 
@@ -124,7 +123,7 @@ test('uses homepage evidence to write a concrete hero without OpenAI and repair 
     ...fallback.hero_rewrite, upgraded_headline: '[Main service] in [City]',
     upgraded_subheadline: 'Describe what customers can expect when they reach out.',
     upgraded_cta_text: 'Request [Service]',
-  }, ai_search_simulation: {...fallback.ai_search_simulation, query_example: 'Who offers [main service]?'}};
+  }, recommended_path: 'conversion_and_ai_upgrade'};
   const result = await summarizeXray(report, rubric, {key: 'fixture', fetchModel: async (_url, request) => {
     const keys = JSON.parse(request.body).text.format.schema.required;
     return Response.json({status: 'completed', output: [{content: [{type: 'output_text',
@@ -132,7 +131,7 @@ test('uses homepage evidence to write a concrete hero without OpenAI and repair 
   }});
   assert.equal(result.clarity_score, fallback.clarity_score);
   assert.deepEqual(result.hero_rewrite, fallback.hero_rewrite);
-  assert.equal(result.ai_search_simulation.query_example, fallback.ai_search_simulation.query_example);
+  assert.deepEqual(result.queries, fallback.queries);
 });
 
 
@@ -158,17 +157,20 @@ test('classifies homepage platform signatures and only marks WordPress page buil
 
 test('foundations use homepage evidence for tags, typed schema, crawler access and contact paths', async () => {
   const base = 'https://foundation.example.invalid';
-  const scan = (blocked = false, headline = 'Plumbing services in Bend', secondary = '') => auditSite(base + '/', AbortSignal.timeout(3500), async address => {
+  const scan = (blocked = false, headline = 'Plumbing services in Bend', secondary = '', leadEvent = true, credit = true) => auditSite(base + '/', AbortSignal.timeout(3500), async address => {
     const path = new URL(address).pathname;
     const pages = {
       '/': ['text/html', '<meta name="generator" content="Think Marketing Site">' +
         '<title>Juniper Plumbing in Bend</title><meta name="description" content="Plumbing repairs for Bend homeowners.">' +
         '<link rel="canonical" href="' + (blocked ? '/other/' : '/') + '">' +
         '<script src="https://www.googletagmanager.com/gtag/js?id=G-EXAMPLE1"></script>' +
+        (leadEvent ? '<script>gtag("event","generate_lead")</script>' : '') +
         '<script type="application/ld+json">{"@graph":[{"@type":["LocalBusiness","Organization"],"makesOffer":{"@type":"Service"}},{"@type":"FAQPage"}]}</script>' +
         (blocked ? '<script type="application/ld+json">{malformed}</script>' : '') +
         '<main><h1>' + headline + '</h1>' + (secondary ? '<h2>' + secondary + '</h2>' : '') + '<button type="button">Request a quote</button>' +
-        (blocked ? '<a href="/booking/">Book a visit</a>' : '<a href="tel:+15415550100">Call us</a>') + '</main>'],
+        (blocked ? '<a href="/booking/">Book a visit</a>' : '<a href="tel:+15415550100">Call us</a>') + '</main>' +
+        (credit ? '<footer>Built by <a href="https://thinkmarketingbend.com/">Think Marketing</a></footer>' :
+          '<footer><!-- Built by Think Marketing -->Find us on social media.</footer>')],
       '/robots.txt': ['text/plain', 'User-agent: *\nAllow: /\nSitemap: ' + base + '/sitemap.xml' +
         (blocked ? '\nUser-agent: OAI-SearchBot\nDisallow: /\nUser-agent: GPTBot\nDisallow: /' : '')],
       '/sitemap.xml': ['application/xml', '<urlset><url><loc>' + base + '/</loc></url></urlset>'],
@@ -180,7 +182,7 @@ test('foundations use homepage evidence for tags, typed schema, crawler access a
   }, {includeInventory: true});
   const good = await scan();
   assert.equal(good.foundations.checked_url, base + '/');
-  assert.equal(good.foundations.is_think_built, true);
+  assert.equal(Object.hasOwn(good.foundations, 'is_think_built'), false);
   assert.equal(good.foundations.ga4_or_tag, true);
   assert.deepEqual(good.foundations.json_ld_types.toSorted(), ['FAQPage', 'LocalBusiness', 'Organization', 'Service']);
   assert.equal(good.foundations.sitemap_referenced, true);
@@ -188,28 +190,38 @@ test('foundations use homepage evidence for tags, typed schema, crawler access a
   assert.deepEqual(good.foundations.ai_bot_blocks, []);
   assert.deepEqual(good.foundations.cta_signals.toSorted(), ['call', 'quote']);
   assert(good.foundations.checks.every(check => check.status === 'found' && !check.fix));
+  const withoutCredit = await scan(false, 'Plumbing services in Bend', '', true, false);
+  assert.equal(withoutCredit.creditedBuild, false);
+  assert.equal(good.creditedBuild, true);
+  const publicCreditOnly = await summarizeXray(withoutCredit, auditRubric(withoutCredit));
   const goodXray = await summarizeXray(good, auditRubric(good));
-  assert.deepEqual(goodXray.ai_search_simulation.missing_signals, []);
+  assert(goodXray.clarity_score > publicCreditOnly.clarity_score);
+  assert.equal(goodXray.ai_search_simulation, undefined);
+  assert.equal(Object.hasOwn(goodXray, 'build_credit'), false);
+  assert(goodXray.queries.length >= 7 && goodXray.queries.length <= 10);
+  assert(goodXray.queries.some(query => query.text === 'plumbing in Bend' && query.fit === 'strong'));
+  assert(goodXray.queries.some(query => query.fit === 'needs_signals'));
+  assert(!goodXray.under_the_hood_challenges.some(finding => /secondary offer/i.test(finding.title)));
   assert(goodXray.visual_pins.every(pin => pin.actionable === false));
   assert(goodXray.clarity_score >= 9.5 && goodXray.clarity_score < 10);
-  assert.match(goodXray.business_model_summary, /plumbing in Bend/i);
   assert.equal(goodXray.green_light_wins.length, 3);
-  assert.deepEqual(goodXray.search_and_ai_read.likely_ranks_for, ['plumbing in Bend']);
+  const unverified = await scan(false, 'Plumbing services in Bend', '', false);
+  assert((await summarizeXray(unverified, auditRubric(unverified))).clarity_score <= 7.5);
 
   const broad = await scan(false, 'Life flows better');
   const broadXray = await summarizeXray(broad, auditRubric(broad));
   assert(broadXray.clarity_score <= 7.8);
   assert.match(broadXray.under_the_hood_challenges[0].evidence, /Life flows better.*plumbing/);
-  assert.match(broadXray.search_and_ai_read.untapped_opportunities[0].question, /plumbing in Bend/);
+  assert(broadXray.queries.some(query => /plumbing in Bend/.test(query.text) && query.fit === 'needs_signals'));
   assert.equal(broadXray.visual_pins[0].actionable, true);
 
   const secondary = await scan(false, 'Plumbing services in Bend', 'Commercial Preventive Maintenance Packages');
   const secondaryXray = await summarizeXray(secondary, auditRubric(secondary));
-  assert.match(secondaryXray.core_bottleneck, /The main offer is clear.*Commercial Preventive Maintenance Packages/);
+  assert.match(secondaryXray.summary, /The main offer is clear.*Commercial Preventive Maintenance Packages/);
   assert.equal(secondaryXray.under_the_hood_challenges[0].fix_id, 'metadata');
   assert(secondaryXray.clarity_score < 8.5);
-  assert.match(secondaryXray.search_and_ai_read.untapped_opportunities[0].question, /Commercial Preventive Maintenance Packages/);
-  assert(!secondaryXray.search_and_ai_read.likely_ranks_for.includes('Commercial Preventive Maintenance Packages'));
+  assert(secondaryXray.queries.some(query => /Commercial Preventive Maintenance Packages/.test(query.text)));
+  assert(!secondaryXray.queries.some(query => /Commercial Preventive Maintenance Packages/.test(query.text) && query.fit === 'strong'));
 
   const restricted = await scan(true);
   assert.deepEqual(restricted.foundations.ai_bot_blocks, ['OAI-SearchBot', 'GPTBot']);
@@ -221,6 +233,5 @@ test('foundations use homepage evidence for tags, typed schema, crawler access a
   assert(restrictedXray.clarity_score <= 6.4);
   assert.equal(restrictedXray.under_the_hood_challenges[0].fix_id, 'crawl');
   assert.match(restrictedXray.under_the_hood_challenges[1].evidence, /Book a visit/);
-  assert.equal(restrictedXray.ai_search_simulation.current_ai_confidence, 'low');
-  assert(!restrictedXray.ai_search_simulation.missing_signals.includes('Machine-readable business details'));
+  assert(restrictedXray.queries.every(query => query.fit === 'needs_signals'));
 });

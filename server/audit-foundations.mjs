@@ -34,7 +34,7 @@ export function inspectFoundations(metadata, page, robots, sitemap, url) {
     robots_status: robotsStatus, ai_bot_blocks: aiBlocks, googlebot_status: google,
     sitemap_referenced: sitemapReferenced, sitemap_found: ['read', 'partial'].includes(sitemap?.status),
     public_lead_event: metadata.analytics.leadEvent, cta_signals: actionKinds,
-    failed_cta_labels: badActions.map(action => action.label).slice(0, 3), failed_cta_count: badActions.length, is_think_built: metadata.thinkBuilt,
+    failed_cta_labels: badActions.map(action => action.label).slice(0, 3), failed_cta_count: badActions.length,
   };
 
   const check = (id, title, status, detail, fix) => ({id, title, status, detail, ...(fix ? {fix} : {})});

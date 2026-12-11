@@ -63,6 +63,8 @@ test('keeps the non-streaming response and rejects invalid public scan input bef
   await handler(request('application/json'), res);
   assert.equal(res.statusCode, 200);
   assert.equal(JSON.parse(res.payload).rubric.checks.length, 40);
+  assert.equal(Object.hasOwn(JSON.parse(res.payload), 'has_page_builder'), false);
+  assert.deepEqual(Object.keys(JSON.parse(res.payload).foundations).sort(), ['checked_url', 'checks']);
   assert.deepEqual(JSON.parse(res.payload).pending, {snapshot: false, narrative: false});
   const invalid = response();
   await handler(request('application/x-ndjson', 'file:///tmp/example'), invalid);

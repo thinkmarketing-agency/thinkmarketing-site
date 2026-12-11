@@ -28,6 +28,8 @@ The Marketing Toolbox shares one view and one inquiry form across the Site X-Ray
 
 The Site X-Ray shows desktop and mobile homepage captures, customer reactions, and a roadmap builder. The 40-check scan remains available in the scan details. Set `SCREENSHOTONE_ACCESS_KEY` for captures and `OPENAI_API_KEY` for the structured assessment. `TOOLBOX_XRAY_MODEL` can select a compatible vision model. The report uses a wireframe if capture fails and a scanner-based assessment if the model is unavailable.
 
+The scanner recognizes a “Built by Think Marketing” footer credit on the audited homepage. The credit is used only on the server, and the site must still pass the audit’s core checks to qualify for the 9.5+ build score.
+
 Inquiry delivery requires RESEND_API_KEY and a verified TOOLBOX_FROM_EMAIL. TOOLBOX_TO_EMAIL defaults to the public Think Marketing address. The existing JASPER_FROM_EMAIL and JASPER_TO_EMAIL deployments can supply the sender and recipient until Toolbox values are set. To use the Toolbox name in the sender, set TOOLBOX_FROM_EMAIL with that display name. The previous OpenAI handlers are preserved in server/ for reference and tests.
 
 Audit and form submission limits are local to each running Vercel instance. Production public pages load Google Analytics 4 (G-G3Y2WTJ80Y) through the shared site build. The Toolbox forwards interaction events without report or contact data.

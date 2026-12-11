@@ -91,14 +91,6 @@ export function inferXrayCopy(pages, overview, hints = {}) {
         : 'Contact ' + businessName + ' to ask about your options and next steps.'),
       upgraded_cta_text: cta,
     },
-    ai_search_simulation: {
-      query_example: scope ? 'Where can I find ' + scope.charAt(0).toLowerCase() + scope.slice(1) + '?' : 'What does ' + businessName + ' offer, and how can I get in touch?',
-      current_ai_confidence: location && offer ? 'medium' : 'low',
-      current_ai_snippet: 'I’d check what ' + businessName + ' offers and how to get in touch.',
-      missing_signals: ['Main offer and service area', 'Verified customer proof'],
-      upgraded_ai_snippet: scope ? businessName + ' offers ' + scope.charAt(0).toLowerCase() + scope.slice(1) + '. Contact the business about availability.'
-        : 'Check ' + businessName + ' for details on what it offers and how to get in touch.',
-    },
   };
 }
 
@@ -112,14 +104,6 @@ export function repairXrayCopy(xray, pages, overview) {
     detected_location: pick(xray.detected_location, fallback.detected_location),
     hero_rewrite: Object.fromEntries(Object.entries(fallback.hero_rewrite)
       .map(([key, value]) => [key, pick(xray.hero_rewrite?.[key], value)])),
-    ai_search_simulation: {
-      ...fallback.ai_search_simulation, ...xray.ai_search_simulation,
-      ...Object.fromEntries(['query_example', 'current_ai_snippet', 'upgraded_ai_snippet']
-        .map(key => [key, pick(xray.ai_search_simulation?.[key], fallback.ai_search_simulation[key])])),
-      missing_signals: Array.isArray(xray.ai_search_simulation?.missing_signals)
-        ? xray.ai_search_simulation.missing_signals.map((value, index) => pick(value, fallback.ai_search_simulation.missing_signals[index] || 'Clear next step'))
-        : fallback.ai_search_simulation.missing_signals,
-    },
   };
 }
 

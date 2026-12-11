@@ -71,7 +71,7 @@ export function createAuditHandler({scan = auditSite, capture = captureHomepage,
           overview: {requestedUrl: target, loadedUrl: publicAddress(report.inspectedUrl || target),
             httpStatus: report.httpStatus ?? null, homepageUrl: null, attempted: 1, inspected: 0, error: report.error},
           inventory: {discovered: 0, listedInSitemap: 0, qualifyingCount: 'at-least', listed: 0, groups: []},
-          ...detectPlatform(), pages: [], rubric, xray: await xray({...report, overview: {loadedUrl: target}}, rubric), narrative: {type: 'scanner', observations: []}, checkedAt,
+          detected_platform: detectPlatform().detected_platform, pages: [], rubric, xray: await xray({...report, overview: {loadedUrl: target}}, rubric), narrative: {type: 'scanner', observations: []}, checkedAt,
         };
         if (!streaming) return json(res, 200, partial);
         emit('report', partial);
@@ -87,7 +87,9 @@ export function createAuditHandler({scan = auditSite, capture = captureHomepage,
       const pending = {snapshot: Boolean(overview.homepageUrl && captureKey), narrative: false};
       const summary = await summarize(report, rubric);
       const payload = {
-        ...report.platform, foundations: report.foundations, overview, rubric, narrative: summary, pending, xrayPending: Boolean(modelKey),
+        detected_platform: report.platform?.detected_platform,
+        foundations: report.foundations && {checked_url: report.foundations.checked_url, checks: report.foundations.checks},
+        overview, rubric, narrative: summary, pending, xrayPending: Boolean(modelKey),
         xray: await xray(report, rubric),
         inventory: report.inventory, pages: report.siteReview.pages, unavailable: report.siteReview.unavailable,
         duplicateTitles: report.siteReview.duplicateTitles, robots: report.robots, sitemap: report.sitemap,
