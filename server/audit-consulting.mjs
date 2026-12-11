@@ -43,16 +43,9 @@ export function assessConsulting(copy, homepage, foundations, servicePages, cred
     action.httpStatus >= 200 && action.httpStatus < 400) || [];
   const action = verifiedActions[0] || homepage.actions?.find(item => !(item.httpStatus >= 400));
   const actionLabel = content(action?.label);
-  const buyerOffer = /\b(?:events?|parties|private |corporate |group |packages?|rentals?|installations?|repairs?|appointments?|tours?|catering|workshops?|emergency|maintenance|memberships?)\b/i;
-  const pageOffer = offers.find(item => buyerOffer.test(item.label) && terms(item.label).some(word => !terms(headline).includes(word)) &&
-    !item.page.actions?.some(action => !['contact', 'email'].includes(action.kind) && (action.kind === 'call' || action.httpStatus >= 200 && action.httpStatus < 400)));
-  const homepageOffer = [...(homepage.content?.subheadings || []), ...(homepage.content?.navigation || []),
-    ...(homepage.raw?.navigationLinks || []).map(link => link.label)].map(content)
-    .find(label => usableOffer(label) && buyerOffer.test(label) && terms(label).some(word => !terms(headline).includes(word)) &&
-      !offers.some(item => containsTerm(item.label, terms(label))) &&
-      !homepage.actions?.some(action => containsTerm(content(action.label), terms(label)) &&
-        (action.kind === 'call' || action.httpStatus >= 200 && action.httpStatus < 400)));
-  const secondaryOffer = pageOffer?.label || homepageOffer;
+  const brokenOffer = offers.flatMap(({page, label}) => (page.actions || [])
+    .filter(action => ['booking', 'quote', 'ordering'].includes(action.kind) && action.httpStatus >= 400)
+    .map(action => ({label, action})))[0];
   const specificActions = foundations.cta_signals.filter(kind => ['call', 'booking', 'quote', 'ordering'].includes(kind));
   const specificSchema = foundations.json_ld_types.map(type => type.split('/').at(-1))
     .filter(type => /^[A-Z]/.test(type) && !nonSpecificTypes.has(type));
@@ -67,9 +60,9 @@ export function assessConsulting(copy, homepage, foundations, servicePages, cred
     (title && description && foundations.canonical_status === 'self' ? 0.75 : title || description ? 0.35 : 0) +
     (checks.get('crawl')?.status === 'found' ? 1.05 : 0.2) + (location && topic ? 0.45 : 0);
   const materialGap = !clearOffer || !measured || !foundations.public_lead_event || !specificSchema.length ||
-    !verifiedActions.length || foundations.failed_cta_count > 0;
-  const cap = searchBlock ? 6.4 : materialGap ? 7.5 : secondaryOffer ? 8.2 : strong ? 9.5 : 8.2;
-  const score = strong && creditedBuild && !searchBlock && !secondaryOffer ? Math.max(9.5, Math.min(9.8, rawScore + 0.3)) : Math.min(cap, rawScore);
+    !verifiedActions.length || foundations.failed_cta_count > 0 || Boolean(brokenOffer);
+  const cap = searchBlock ? 6.4 : materialGap ? 7.5 : strong ? 9.5 : 8.2;
+  const score = strong && creditedBuild && !searchBlock && !brokenOffer ? Math.max(9.5, Math.min(9.8, rawScore + 0.3)) : Math.min(cap, rawScore);
 
   const win = (title, detail) => ({title, detail});
   const wins = [
@@ -89,12 +82,13 @@ export function assessConsulting(copy, homepage, foundations, servicePages, cred
   const crawlGap = checks.get('crawl')?.fix && challenge('crawl', searchBlock ? 'Check whether this page should be discoverable' : 'Verify how search tools reach this page',
     checks.get('crawl').detail, searchBlock ? 'An unintended restriction can prevent eligible search tools from finding the page or showing it to customers.' :
       'Confirming access helps you tell a discovery problem from a page that simply needs clearer information.');
-  const conversionGap = checks.get('conversion')?.fix && challenge('conversion', foundations.failed_cta_count ? 'Repair the handoff from interest to inquiry' : 'Make the next step obvious',
-    foundations.failed_cta_labels?.length ? `The scan followed “${foundations.failed_cta_labels[0]}” and the destination returned an error.` : checks.get('conversion').detail,
+  const brokenActionLabel = content(foundations.failed_cta_labels?.[0] || brokenOffer?.action.label);
+  const brokenActionNote = brokenActionLabel ?
+    `“${brokenActionLabel}”${!foundations.failed_cta_count && brokenOffer ? ` on the “${brokenOffer.label}” page` : ''} leads to a page that returned an error.` : '';
+  const conversionGap = (checks.get('conversion')?.fix || brokenOffer) && challenge('conversion',
+    brokenActionNote ? 'Repair the inquiry path' : 'Make the next step obvious',
+    brokenActionNote || checks.get('conversion').detail,
     'Customers who are ready to act need a working way to call, request a quote, or book.');
-  const secondaryGap = secondaryOffer && challenge('metadata', 'Give the secondary offer its own next step',
-    `The scan found “${secondaryOffer}” ${pageOffer ? 'on a sampled offer page' : 'under the main homepage copy'}, but could not verify a dedicated way to book or request it.`,
-    'A buyer searching for this specific offer needs to know what is available and how to ask for it. Search tools need those same details to answer confidently.');
   const schemaGap = !specificSchema.length || checks.get('metadata')?.fix;
   const metadataGap = schemaGap && challenge('metadata', specificSchema.length ? 'Tighten the page’s search description' : 'Label the offer for search tools',
     !specificSchema.length && foundations.json_ld_types.length ? 'The page publishes labeled information, but the inspected markup doesn’t identify a specific service, product, event, or local business type.' : checks.get('metadata').detail,
@@ -106,68 +100,73 @@ export function assessConsulting(copy, homepage, foundations, servicePages, cred
         `A Google tag is visible and the page offers “${actionLabel}”. The public scan cannot verify whether that action is counted as a lead.`,
     'When you can count completed customer actions, you can see which pages and campaigns deliver inquiries.');
 
-  const challenges = [searchBlock && crawlGap, foundations.failed_cta_count > 0 && conversionGap,
-    headingGap, conversionGap, secondaryGap, metadataGap, trackingGap, crawlGap].filter(Boolean);
+  const challenges = [searchBlock && crawlGap, brokenActionNote && conversionGap,
+    headingGap, conversionGap, metadataGap, trackingGap, crawlGap].filter(Boolean);
   const priorities = challenges.filter((item, index) => challenges.findIndex(other => other.fix_id === item.fix_id) === index).slice(0, 3);
-  const indexed = !searchBlock && foundations.canonical_status === 'self' && checks.get('crawl')?.status === 'found';
-  const clearDiscovery = indexed && clearOffer && Boolean(title && description && specificSchema.length);
+  const accessible = !searchBlock && foundations.canonical_status === 'self' && checks.get('crawl')?.status === 'found';
+  const clearDiscovery = accessible && clearOffer && Boolean(title && description && specificSchema.length);
   const workingContact = Boolean(verifiedActions.length && !foundations.failed_cta_count);
-  const offerDetails = [intro, ...offers.map(item => content(item.page.content?.intro))].some(value => value.split(/\s+/).length >= 8);
   const buyerKind = ['booking', 'quote', 'ordering'].find(kind => specificActions.includes(kind));
-  const buyerAction = {booking: 'book', quote: 'get a quote for', ordering: 'order'}[buyerKind] || 'ask about';
-  const matchingAction = buyerKind ? verifiedActions.find(item => item.kind === buyerKind) : action;
-  const supportedAction = workingContact && Boolean(matchingAction);
-  const followup = [...(homepage.raw?.context?.followup || []),
-    ...offers.flatMap(item => item.page.raw?.context?.followup || [])].find(item => content(item.text));
+  const buyerAction = {booking: 'book', quote: 'get a quote for', ordering: 'order'}[buyerKind] || 'contact a business about';
+  const matchingAction = buyerKind ? verifiedActions.find(item => item.kind === buyerKind) : verifiedActions[0];
   const query = (text, supported, evidence) => ({text, fit: supported ? 'strong' : 'needs_signals', evidence});
-  const offerName = localTopic || (headlineNamesOffer ? headline.replace(/[.!?]+$/, '') : '');
+  const offerName = (topic || (headlineNamesOffer ? headline : '')).replace(/[.!?]+$/, '');
+  const primaryQuery = (localTopic || offerName).replace(/[.!?]+$/, '');
   const namedBusiness = copy.business_name && !/^[^\s]+\.[a-z]{2,}$/i.test(copy.business_name);
-  const contactQuery = namedBusiness && query(`How do I contact ${copy.business_name}?`, clearDiscovery && workingContact,
-    workingContact ? `The scan found a working next step: “${actionLabel}”.` : 'The scan did not verify a working contact path.');
-  const discoveryEvidence = searchBlock ? 'The scan found a search access restriction.' :
-    clearDiscovery ? 'The offer is clear in the copy, with supporting page metadata and structured details.' :
-      headingGap?.evidence || metadataGap?.evidence || 'The scan could not verify all the information or access signals supporting this topic.';
-  const primaryQueries = offerName ? [
-    query(offerName, clearDiscovery, discoveryEvidence),
-    query(`Who offers ${offerName}?`, clearDiscovery, discoveryEvidence),
-    query(`Where can I find information about ${offerName}?`, clearDiscovery && offerDetails, offerDetails ? discoveryEvidence : 'The scan did not verify a clear description of what is included.'),
-    query(`How can I ${buyerAction} ${offerName}?`, clearDiscovery && supportedAction,
-      supportedAction ? `The scan verified “${content(matchingAction.label)}” as an available next step.` : 'The scan did not verify a working path for this specific action.'),
-    ...(location && topic ? [
-      query(`${topic} ${location}`, clearDiscovery, discoveryEvidence),
-      query(`Can you recommend a business for ${offerName} that I can contact?`, clearDiscovery && workingContact, 'A recommendation needs both clear offer details and a way to reach the business.'),
-    ] : [
-      query(`${offerName} contact options`, clearDiscovery && workingContact, 'The next step should be visible on the page that explains the offer.'),
-      query(`Which business can explain my options for ${offerName}?`, clearDiscovery && offerDetails, 'The page needs enough detail to help a buyer decide what to ask for.'),
-    ]),
-    query(`What should I expect when I ask about ${offerName}?`, clearDiscovery && Boolean(followup),
-      followup ? `The page says “${content(followup.text)}”.` : 'The scan did not verify what happens after a first inquiry.'),
-  ] : [];
-  const secondaryQueries = secondaryOffer ? [
-    query(secondaryOffer + (location && !secondaryOffer.toLowerCase().includes(location.toLowerCase()) ? ' ' + location : ''), false,
-      secondaryGap.evidence),
-    query(`How do I request ${secondaryOffer}?`, false, 'The scan could not verify a dedicated request or booking path.'),
-  ] : [];
-  const uniqueQueries = [...new Map([contactQuery, ...primaryQueries, ...secondaryQueries].filter(Boolean)
-    .map(item => [item.text.toLowerCase(), item])).values()].slice(0, 10);
+  const publicContext = [homepage, ...offers.map(item => item.page)].map(page => page.raw?.context || {});
+  const firstStatement = key => publicContext.flatMap(context => context[key] || []).map(item => content(item.text)).find(Boolean);
+  const hours = firstStatement('availability');
+  const coverage = firstStatement('coverage');
+  const followup = firstStatement('followup');
+  const distinctOffer = offers.find(item => terms(item.label).some(word => !terms(offerName + ' ' + location).includes(word)));
+  const priceMentioned = [intro, ...offers.map(item => content(item.page.content?.intro))]
+    .some(text => /\$\s*\d|\b(?:pricing|rates) (?:start|from)\b/i.test(text));
+  const discoveryNote = searchBlock ? 'Search restrictions can keep this page out of results.' :
+    clearDiscovery ? 'The headline and search description name the offer, and the page gives search tools labeled details.' :
+      !clearOffer ? 'Put the service name in the main heading so people can recognize the offer quickly.' :
+        'Clearer search descriptions, business details, or page access would give this topic better support.';
+  const queryRows = [
+    namedBusiness && query(`${copy.business_name} contact`, accessible && workingContact,
+      workingContact ? `“${actionLabel}” gives people who know your name a direct next step.` : 'Make the contact options easy to spot and check that they work.'),
+    primaryQuery && query(primaryQuery, clearDiscovery, discoveryNote),
+    distinctOffer && query(distinctOffer.label.replace(/[.!?]+$/, ''), clearDiscovery &&
+      Boolean(distinctOffer.page.content?.intro && !brokenOffer),
+      brokenOffer?.label === distinctOffer.label ? brokenActionNote : distinctOffer.page.content?.intro ? 'A dedicated page explains this service in more detail.' : 'Give this service a specific description and an obvious next step.'),
+    offerName && query(`How do I ${buyerAction} ${offerName}?`, clearDiscovery && Boolean(matchingAction) && !brokenOffer,
+      matchingAction && !brokenOffer ? `“${content(matchingAction.label)}” gives buyers a direct route to act.` : 'Put a working link for this action on the page that explains the offer.'),
+    offerName && location && query(`What areas do you serve around ${location}?`, clearDiscovery && Boolean(coverage),
+      coverage ? `The page spells out your coverage: “${coverage}”` : 'List the towns or areas you actually serve so buyers can check whether you cover them.'),
+    offerName && query(`When can I reach someone about ${offerName}?`, clearDiscovery && Boolean(hours),
+      hours ? `Customers can check availability in this line: “${hours}”` : 'Publish your hours or availability so people know when to get in touch.'),
+    offerName && query(`What happens after I inquire about ${offerName}?`, clearDiscovery && Boolean(followup),
+      followup ? `The page sets this expectation: “${followup}”` : 'Explain what happens after a message or call, such as a callback or an estimate.'),
+    offerName && query(`How much does ${offerName} cost?`, clearDiscovery && priceMentioned,
+      priceMentioned ? 'The page gives buyers a starting point for comparing prices.' : 'If you quote each job individually, explain what affects the price and how to request an estimate.'),
+  ].filter(Boolean);
+  const uniqueQueries = [...new Map(queryRows.map(item => [item.text.toLowerCase(), item])).values()];
   const leading = priorities[0];
   const bottlenecks = {
     hero_headline: headline && localTopic ? `The headline “${headline}” leaves buyers to work out that the site offers ${localTopic}.` : 'The homepage does not clearly name the offer.',
-    conversion: foundations.failed_cta_count
-      ? 'A linked customer action returned an error, so fixing the inquiry path comes first.'
+    conversion: brokenActionNote
+      ? brokenActionNote + ' Fix that path before sending it more traffic.'
       : 'The homepage explains the offer without giving visitors a clear way to call, book, or inquire.',
-    crawl: searchBlock ? 'A search restriction could keep this page from reaching customers.'
-      : 'Search access needs verification before visibility work can be scoped.',
-    metadata: secondaryGap && leading === secondaryGap ? `${clearOffer ? 'The main offer is clear, but ' : ''}the scan couldn’t verify how to request “${secondaryOffer}”.` :
-      'Search tools need clearer information about what customers can get from this page.',
-    tracking: actionLabel ? `The scan found “${actionLabel}” but couldn’t verify that it counts as a lead.` :
-      'The public scan couldn’t verify which visits turn into inquiries.',
+    crawl: foundations.has_noindex ? 'The homepage asks search engines to leave it out of results.'
+      : foundations.googlebot_status === 'blocked' ? 'The site’s crawler rules block Google from the homepage.'
+        : searchBlock ? 'The site’s crawler rules block an AI search crawler from the homepage.'
+          : checks.get('crawl')?.detail,
+    metadata: foundations.canonical_status === 'review'
+      ? 'The homepage names a different or unreadable preferred address, which can send search tools to the wrong page.'
+      : !specificSchema.length ? 'Search tools have the page copy, but no labeled details identifying a specific service, product, event, or local business.'
+        : !description ? 'The homepage has no search description to explain the offer before someone clicks.'
+          : metadataGap?.evidence,
+    tracking: actionLabel ? `“${actionLabel}” is a clear next step, but public tracking code does not show whether it counts as a lead.`
+      : 'Without visible lead tracking, it is harder to tell which visits turn into inquiries.',
   };
   return {
     clarity_score: Math.round(score * 10) / 10,
     clear_offer: clearOffer,
     summary: bottlenecks[leading?.fix_id] || (clearOffer
-      ? 'The main offer is clear and the scan found no material bottleneck.'
+      ? 'Buyers can identify the offer and take a clear next step.'
       : 'The scan could not verify a clear primary offer.'),
     green_light_wins: wins,
     under_the_hood_challenges: priorities,

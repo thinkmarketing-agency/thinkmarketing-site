@@ -157,7 +157,7 @@ test('classifies homepage platform signatures and only marks WordPress page buil
 
 test('foundations use homepage evidence for tags, typed schema, crawler access and contact paths', async () => {
   const base = 'https://foundation.example.invalid';
-  const scan = (blocked = false, headline = 'Plumbing services in Bend', secondary = '', leadEvent = true, credit = true) => auditSite(base + '/', AbortSignal.timeout(3500), async address => {
+  const scan = (blocked = false, headline = 'Plumbing services in Bend', secondary = '', leadEvent = true, credit = true, brokenService = false) => auditSite(base + '/', AbortSignal.timeout(3500), async address => {
     const path = new URL(address).pathname;
     const pages = {
       '/': ['text/html', '<meta name="generator" content="Think Marketing Site">' +
@@ -169,8 +169,10 @@ test('foundations use homepage evidence for tags, typed schema, crawler access a
         (blocked ? '<script type="application/ld+json">{malformed}</script>' : '') +
         '<main><h1>' + headline + '</h1>' + (secondary ? '<h2>' + secondary + '</h2>' : '') + '<button type="button">Request a quote</button>' +
         (blocked ? '<a href="/booking/">Book a visit</a>' : '<a href="tel:+15415550100">Call us</a>') + '</main>' +
+        (brokenService ? '<a href="/services/maintenance">Commercial maintenance</a>' : '') +
         (credit ? '<footer>Built by <a href="https://thinkmarketingbend.com/">Think Marketing</a></footer>' :
           '<footer><!-- Built by Think Marketing -->Find us on social media.</footer>')],
+      ...(brokenService ? {'/services/maintenance': ['text/html', '<main><h1>Commercial maintenance</h1><a href="/broken-quote">Request a maintenance quote</a></main>']} : {}),
       '/robots.txt': ['text/plain', 'User-agent: *\nAllow: /\nSitemap: ' + base + '/sitemap.xml' +
         (blocked ? '\nUser-agent: OAI-SearchBot\nDisallow: /\nUser-agent: GPTBot\nDisallow: /' : '')],
       '/sitemap.xml': ['application/xml', '<urlset><url><loc>' + base + '/</loc></url></urlset>'],
@@ -198,9 +200,11 @@ test('foundations use homepage evidence for tags, typed schema, crawler access a
   assert(goodXray.clarity_score > publicCreditOnly.clarity_score);
   assert.equal(goodXray.ai_search_simulation, undefined);
   assert.equal(Object.hasOwn(goodXray, 'build_credit'), false);
-  assert(goodXray.queries.length >= 7 && goodXray.queries.length <= 10);
+  assert(goodXray.queries.length >= 6 && goodXray.queries.length <= 8);
   assert(goodXray.queries.some(query => query.text === 'plumbing in Bend' && query.fit === 'strong'));
   assert(goodXray.queries.some(query => query.fit === 'needs_signals'));
+  assert(goodXray.queries.every(query => !/the scan|could not verify|on a sampled/i.test(query.evidence)));
+  assert.equal(goodXray.queries.filter(query => query.text === 'plumbing in Bend').length, 1);
   assert(!goodXray.under_the_hood_challenges.some(finding => /secondary offer/i.test(finding.title)));
   assert(goodXray.visual_pins.every(pin => pin.actionable === false));
   assert(goodXray.clarity_score >= 9.5 && goodXray.clarity_score < 10);
@@ -217,11 +221,15 @@ test('foundations use homepage evidence for tags, typed schema, crawler access a
 
   const secondary = await scan(false, 'Plumbing services in Bend', 'Commercial Preventive Maintenance Packages');
   const secondaryXray = await summarizeXray(secondary, auditRubric(secondary));
-  assert.match(secondaryXray.summary, /The main offer is clear.*Commercial Preventive Maintenance Packages/);
-  assert.equal(secondaryXray.under_the_hood_challenges[0].fix_id, 'metadata');
-  assert(secondaryXray.clarity_score < 8.5);
-  assert(secondaryXray.queries.some(query => /Commercial Preventive Maintenance Packages/.test(query.text)));
-  assert(!secondaryXray.queries.some(query => /Commercial Preventive Maintenance Packages/.test(query.text) && query.fit === 'strong'));
+  assert.deepEqual(secondaryXray.under_the_hood_challenges, goodXray.under_the_hood_challenges);
+  assert.equal(secondaryXray.clarity_score, goodXray.clarity_score);
+  assert(!secondaryXray.queries.some(query => /Commercial Preventive Maintenance Packages/.test(query.text)));
+
+
+  const offerWithBrokenLink = await scan(false, 'Plumbing services in Bend', '', true, true, true);
+  const offerXray = await summarizeXray(offerWithBrokenLink, auditRubric(offerWithBrokenLink));
+  assert.match(offerXray.summary, /Request a maintenance quote.*Commercial maintenance.*returned an error/);
+  assert.equal(offerXray.under_the_hood_challenges[0].fix_id, 'conversion');
 
   const restricted = await scan(true);
   assert.deepEqual(restricted.foundations.ai_bot_blocks, ['OAI-SearchBot', 'GPTBot']);

@@ -28,7 +28,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
   const xray = repairXrayCopy(report.xray, report.pages, scan);
   const selected = new Set();
   const {hero_rewrite: hero, platform_insight: platform} = xray;
-  const pins = xray.visual_pins.map(pin => ({
+  const pins = [...xray.visual_pins].sort((a, b) => positions[a.zone] - positions[b.zone]).map(pin => ({
     ...pin,
     pin_label: plainXrayCopy(pin.pin_label, zoneNames[pin.zone]),
     customer_reaction: plainXrayCopy(pin.customer_reaction, 'I want to know what to do next.'),
@@ -77,7 +77,7 @@ export function mountXray(root, report, {escape: e, priced, money}) {
       <div class="tb-x-header-badges">
         ${platform ? `<span class="tb-x-pill">${e(plainXrayCopy(platform.display_name, 'Platform unconfirmed'))}</span>` : ''}
       </div>
-      <p class="tb-x-business-model">${e(plainXrayCopy(xray.summary || xray.core_bottleneck, 'This scan could not identify a specific bottleneck.'))}</p>
+      <p class="tb-x-business-model"><strong>Core Bottleneck</strong> · ${e(plainXrayCopy(xray.summary || xray.core_bottleneck, 'This scan could not identify a specific bottleneck.'))}</p>
     </div>
     <div class="tb-x-gauge" style="--score:${(xray.clarity_score ?? 0) * 10}%">
       <div><strong>${scoreText(xray.clarity_score)}</strong><span>Site readiness</span></div>
